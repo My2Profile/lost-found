@@ -65,6 +65,16 @@ export async function flushLists(open: ApiFoundItem[], mine: ApiFoundItem[] = []
   await settle();
 }
 
+/** Answer GET /api/alerts, which AlertsStore sends after sign-in on pages that use it (Browse, shell). */
+export async function flushAlerts(): Promise<void> {
+  (await nextRequest((r) => r.method === 'GET' && r.url === '/api/alerts')).flush({
+    searches: [],
+    notifications: [],
+    unreadCount: 0,
+  });
+  await settle();
+}
+
 /** Wait until HttpClient has actually sent a request matching `match`. */
 export async function nextRequest(
   match: (r: TestRequest['request']) => boolean,

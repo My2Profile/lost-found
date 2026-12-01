@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { AppNotification, NotifyChannel, SavedSearch } from '../../core/models/models';
+import { AppNotification, SavedSearch } from '../../core/models/models';
 import { AlertsStore } from '../../core/state/alerts.store';
 import { TimeAgoPipe } from '../../shared/pipes/time.pipes';
 import { SegmentOption, Segmented } from '../../shared/ui/segmented';
@@ -19,7 +19,6 @@ export class Alerts {
   private readonly router = inject(Router);
   protected readonly store = inject(AlertsStore);
 
-  protected readonly channels: NotifyChannel[] = ['PUSH', 'EMAIL', 'PUSH + EMAIL'];
   protected readonly tab = signal<Tab>('notifications');
 
   protected readonly tabs = computed<SegmentOption<Tab>[]>(() => [
@@ -35,14 +34,9 @@ export class Alerts {
     ];
   }
 
-  protected changeChannel(search: SavedSearch, value: string): void {
-    const channel = this.channels.find((c) => c === value);
-    if (channel) this.store.setChannel(search.id, channel);
-  }
-
   /** Open the search on Browse, and count its matches as seen. */
   protected openSearch(search: SavedSearch): void {
-    this.store.clearMatches(search.id);
+    void this.store.clearMatches(search.id);
     this.router.navigate(['/'], {
       queryParams: {
         cat: search.category === 'All' ? null : search.category,
@@ -54,7 +48,7 @@ export class Alerts {
   }
 
   protected openNotification(notification: AppNotification): void {
-    this.store.markRead(notification);
+    void this.store.markRead(notification);
     this.router.navigateByUrl(notification.link);
   }
 }

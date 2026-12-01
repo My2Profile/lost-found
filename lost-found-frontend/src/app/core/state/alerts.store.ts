@@ -1,199 +1,221 @@
-import { Injectable, computed, effect, inject, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Observable, firstValueFrom } from 'rxjs';
+import { ApiError } from '../api/api-error.interceptor';
+import { ApiAlertNotification } from '../api/api.types';
+import { AlertsApiService } from '../api/alerts-api.service';
+import { notificationFromApi, searchFromApi, toSaveRequest } from '../api/alerts-api.mapper';
 import { AuthService } from '../auth/auth.service';
 import { DbStore } from '../data/db.store';
-import { AppNotification, Item, ItemFilter, NotifyChannel, SavedSearch } from '../models/models';
-import { ItemsStore } from './items.store';
-import {
-  defaultSearchName,
-  matchesFilter,
-  newId,
-  placeLabel,
-  sameFilter,
-  searchToFilter,
-} from '../util/matching';
+import { AppNotification, ItemFilter, SavedSearch } from '../models/models';
+import { defaultSearchName, newId, sameFilter, searchToFilter } from '../util/matching';
 
-/** Searches saved before this feature have no createdAt: look back this far once. */
-const LEGACY_LOOKBACK_MS = 7 * 24 * 3600 * 1000;
-const MAX_NOTIFIED_PER_SEARCH = 200;
+/** Alerts refresh in the background this often (and when the tab is shown). */
+const AUTO_REFRESH_MS = 30_000;
 
-/** Saved searches and notifications of the signed-in user. */
+/**
+ * Saved searches and notifications of the signed-in user.
+ *
+ * Both live on the server: when someone posts an item, the API checks it against everybody's
+ * saved searches and creates the notifications. This store only loads them (every 30 s, like
+ * the item lists), changes them through AlertsApiService and shows system notifications.
+ *
+ * Notifications about returned items are still made in this browser (DbStore) until the chat
+ * API sends them; they are shown in the same list.
+ */
 @Injectable({ providedIn: 'root' })
 export class AlertsStore {
+  private readonly api = inject(AlertsApiService);
   private readonly dbStore = inject(DbStore);
   private readonly auth = inject(AuthService);
-  private readonly itemsStore = inject(ItemsStore);
   private readonly me = computed(() => this.auth.currentUser()?.id);
 
-  constructor() {
-    // Saved searches live in this browser, so matching runs here: every time Browse
-    // loads (it refreshes every 30 s), new items are checked against my searches.
-    effect(() => {
-      const items = this.itemsStore.openItems();
-      const me = this.me();
-      const searches = this.searches();
-      if (!me || items.length === 0 || searches.length === 0) return;
-      untracked(() => this.notifyNewMatches(items, me, searches));
-    });
-  }
+  private readonly searchList = signal<SavedSearch[]>([]);
+  private readonly serverNotifications = signal<AppNotification[]>([]);
 
-  readonly searches = computed(() =>
-    this.dbStore.db().savedSearches.filter((s) => s.userId === this.me()),
-  );
+  /** Server notifications we have already shown as system notifications. */
+  private readonly shown = new Set<string>();
+  /** The first load only fills `shown`: old notifications must not pop up all at once. */
+  private primed = false;
+
+  /** A short message when the last change was refused by the server. */
+  readonly error = signal<string | null>(null);
+
+  readonly searches = this.searchList.asReadonly();
 
   readonly notifications = computed(() =>
-    this.dbStore
-      .db()
-      .notifications.filter((n) => n.userId === this.me())
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [
+      ...this.serverNotifications(),
+      ...this.dbStore.db().notifications.filter((n) => n.userId === this.me()),
+    ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   );
 
   readonly unreadCount = computed(() => this.notifications().filter((n) => !n.read).length);
 
+  constructor() {
+    // (Re)load whenever the signed-in user changes.
+    effect(() => {
+      const userId = this.me();
+      untracked(() => (userId ? void this.load() : this.clear()));
+    });
+
+    const quietRefresh = () => {
+      if (this.me() && document.visibilityState === 'visible') void this.load();
+    };
+    const timer = setInterval(quietRefresh, AUTO_REFRESH_MS);
+    document.addEventListener('visibilitychange', quietRefresh);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', quietRefresh);
+    });
+  }
+
   findSaved(filter: ItemFilter): SavedSearch | undefined {
-    return this.searches().find((s) => sameFilter(searchToFilter(s), filter));
+    return this.searchList().find((s) => sameFilter(searchToFilter(s), filter));
   }
 
   /** "Save search & notify me" button: save it, or remove it if it's already saved. */
-  toggleSaved(filter: ItemFilter, channel: NotifyChannel = 'PUSH'): void {
+  async toggleSaved(filter: ItemFilter): Promise<void> {
     const existing = this.findSaved(filter);
-    if (existing) {
-      this.remove(existing.id);
-      return;
-    }
-    const me = this.me();
-    if (!me) return;
+    if (existing) return this.remove(existing.id);
 
     const search: SavedSearch = {
       id: newId('s'),
-      userId: me,
-      name: defaultSearchName(filter),
+      name: defaultSearchName(filter).slice(0, 250),
       category: filter.category,
       places: [...filter.places],
       query: filter.query?.trim() || undefined,
-      channel,
+      browserNotifications: true,
       on: true,
       newMatches: 0,
-      createdAt: new Date().toISOString(),
-      notified: [],
     };
-    askForBrowserNotifications(channel);
-    this.dbStore.update((db) => ({ ...db, savedSearches: [...db.savedSearches, search] }));
+    this.error.set(null);
+    askForBrowserNotifications();
+    this.searchList.update((list) => [...list, search]);
+    await this.send(this.api.save(search.id, toSaveRequest(search)));
   }
 
-  setOn(id: string, on: boolean): void {
+  async setOn(id: string, on: boolean): Promise<void> {
     this.patchSearch(id, { on });
+    await this.send(this.api.update(id, { enabled: on }));
   }
 
-  setChannel(id: string, channel: NotifyChannel): void {
-    this.patchSearch(id, { channel });
+  async setBrowserNotifications(id: string, browserNotifications: boolean): Promise<void> {
+    if (browserNotifications) askForBrowserNotifications();
+    this.patchSearch(id, { browserNotifications });
+    await this.send(this.api.update(id, { browserNotifications }));
   }
 
-  remove(id: string): void {
-    this.dbStore.update((db) => ({
-      ...db,
-      savedSearches: db.savedSearches.filter((s) => s.id !== id),
-    }));
+  async remove(id: string): Promise<void> {
+    this.searchList.update((list) => list.filter((s) => s.id !== id));
+    await this.send(this.api.remove(id));
   }
 
   /** Opened the search: its "N new" counter is seen. */
-  clearMatches(id: string): void {
+  async clearMatches(id: string): Promise<void> {
+    if (!this.searchList().some((s) => s.id === id && s.newMatches > 0)) return;
     this.patchSearch(id, { newMatches: 0 });
+    await this.send(this.api.markMatchesSeen(id));
   }
 
-  markRead(notification: AppNotification): void {
-    this.patchNotifications((n) => (n.id === notification.id ? { ...n, read: true } : n));
+  async markRead(notification: AppNotification): Promise<void> {
+    if (notification.read) return;
+    if (this.isLocal(notification)) {
+      this.patchLocal((n) => (n.id === notification.id ? { ...n, read: true } : n));
+      return;
+    }
+    this.patchServer((n) => (n.id === notification.id ? { ...n, read: true } : n));
+    await this.send(this.api.markRead(notification.id));
   }
 
-  markAllRead(): void {
+  async markAllRead(): Promise<void> {
     const me = this.me();
-    this.patchNotifications((n) => (n.userId === me ? { ...n, read: true } : n));
+    this.patchLocal((n) => (n.userId === me ? { ...n, read: true } : n));
+    this.patchServer((n) => ({ ...n, read: true }));
+    await this.send(this.api.markAllRead());
   }
 
-  /** New items (posted by someone else, after the search was saved) that match a saved search. */
-  private notifyNewMatches(items: Item[], me: string, searches: SavedSearch[]): void {
-    const now = Date.now();
-    const found: { search: SavedSearch; items: Item[] }[] = [];
-
-    for (const search of searches) {
-      if (!search.on) continue;
-      const since = search.createdAt ? Date.parse(search.createdAt) : now - LEGACY_LOOKBACK_MS;
-      const seen = new Set(search.notified ?? []);
-      const fresh = items.filter(
-        (item) =>
-          item.finderId !== me &&
-          !seen.has(item.no) &&
-          Date.parse(item.createdAt ?? item.foundAt) > since &&
-          matchesFilter(item, searchToFilter(search)),
-      );
-      if (fresh.length > 0) found.push({ search, items: fresh });
+  /** Reload searches and notifications from the API. Failures stay quiet: the next refresh retries. */
+  async load(): Promise<void> {
+    try {
+      const response = await firstValueFrom(this.api.list());
+      this.searchList.set(response.searches.map(searchFromApi));
+      this.serverNotifications.set(response.notifications.map(notificationFromApi));
+      this.showNew(response.notifications);
+    } catch {
+      /* keep what we have */
     }
-    if (found.length === 0) return;
+  }
 
-    const createdAt = new Date().toISOString();
-    const notifications: AppNotification[] = found.flatMap(({ search, items }) =>
-      items.map((item) => ({
-        id: newId('n'),
-        userId: me,
-        title: `New match for “${search.name}”: ${item.title}`,
-        sub: placeLabel(item),
-        createdAt,
-        read: false,
-        link: `/item/${item.no}`,
-      })),
+  /** Send a change to the API. If it fails, say why and reload the real state. */
+  private async send(call: Observable<unknown>): Promise<void> {
+    try {
+      await firstValueFrom(call);
+    } catch (error) {
+      this.error.set(describe(error));
+      await this.load();
+    }
+  }
+
+  /** System notifications for unread alerts that arrived since the last load. */
+  private showNew(notifications: ApiAlertNotification[]): void {
+    const fresh = notifications.filter(
+      (n) => n.browserNotifications && !n.read && !this.shown.has(n.id),
     );
-    const bySearch = new Map(found.map((f) => [f.search.id, f.items]));
+    fresh.forEach((n) => this.shown.add(n.id));
+    if (this.primed) fresh.forEach(showBrowserNotification);
+    this.primed = true;
+  }
 
-    this.dbStore.update((db) => ({
-      ...db,
-      savedSearches: db.savedSearches.map((s) => {
-        const added = bySearch.get(s.id);
-        if (!added) return s;
-        const notified = [...(s.notified ?? []), ...added.map((i) => i.no)];
-        return {
-          ...s,
-          // Remember when we started, so legacy searches don't look back again.
-          createdAt: s.createdAt ?? new Date(now - LEGACY_LOOKBACK_MS).toISOString(),
-          newMatches: s.newMatches + added.length,
-          notified: notified.slice(-MAX_NOTIFIED_PER_SEARCH),
-        };
-      }),
-      notifications: [...notifications, ...db.notifications],
-    }));
-
-    for (const { search, items } of found) {
-      if (search.channel === 'PUSH') showBrowserNotification(search, items);
-    }
+  private isLocal(notification: AppNotification): boolean {
+    return this.dbStore.db().notifications.some((n) => n.id === notification.id);
   }
 
   private patchSearch(id: string, patch: Partial<SavedSearch>): void {
-    this.dbStore.update((db) => ({
-      ...db,
-      savedSearches: db.savedSearches.map((s) => (s.id === id ? { ...s, ...patch } : s)),
-    }));
+    this.searchList.update((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
 
-  private patchNotifications(fn: (n: AppNotification) => AppNotification): void {
+  private patchServer(fn: (n: AppNotification) => AppNotification): void {
+    this.serverNotifications.update((list) => list.map(fn));
+  }
+
+  private patchLocal(fn: (n: AppNotification) => AppNotification): void {
     this.dbStore.update((db) => ({ ...db, notifications: db.notifications.map(fn) }));
+  }
+
+  private clear(): void {
+    this.searchList.set([]);
+    this.serverNotifications.set([]);
+    this.error.set(null);
+    this.shown.clear();
+    this.primed = false;
   }
 }
 
-function askForBrowserNotifications(channel: NotifyChannel): void {
-  if (channel !== 'PUSH' || typeof Notification === 'undefined') return;
+/** The server's own message when it gave one (e.g. "Select a campus place."), else a generic one. */
+function describe(error: unknown): string {
+  if (error instanceof ApiError) {
+    const field = Object.values(error.fieldErrors)[0]?.[0];
+    return field ?? error.message;
+  }
+  return 'Could not save the change.';
+}
+
+function askForBrowserNotifications(): void {
+  if (typeof Notification === 'undefined') return;
   if (Notification.permission === 'default') void Notification.requestPermission();
 }
 
 /** A system notification while the site is open in some tab (no push server). */
-function showBrowserNotification(search: SavedSearch, items: Item[]): void {
+function showBrowserNotification(n: ApiAlertNotification): void {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
-    const first = items[0];
-    const note = new Notification(`New match for “${search.name}”`, {
-      body: items.length > 1 ? `${first.title} and ${items.length - 1} more` : first.title,
-      tag: `search-${search.id}`,
+    const note = new Notification(`New match for “${n.searchName}”`, {
+      body: n.itemName,
+      tag: `alert-${n.id}`,
     });
     note.onclick = () => {
       window.focus();
-      window.location.assign(`/item/${first.no}`);
+      window.location.assign(notificationFromApi(n).link);
     };
   } catch {
     /* some browsers only allow notifications from a service worker */

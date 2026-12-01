@@ -102,6 +102,10 @@
     </button>
   </div>
 
+  @if (alerts.error()) {
+    <p class="field__error alerts-error" role="alert">{{ alerts.error() }}</p>
+  }
+
   @if (error()) {
     <div class="empty" role="alert">
       <p class="empty-title">Couldn't load items</p>

@@ -99,13 +99,6 @@ export class PostItem {
     };
   });
 
-  /** "3 saved searches match. They'll be notified." Live as you type. */
-  protected readonly matchCount = computed(() => {
-    const v = this.value();
-    if (!v.category || !v.place) return 0;
-    return this.itemsStore.countMatchingSearches(this.preview());
-  });
-
   protected pickCategory(category: Category): void {
     this.form.controls.category.setValue(category);
   }

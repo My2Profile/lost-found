@@ -4,6 +4,10 @@
     <a class="btn btn--secondary" routerLink="/">+ New search</a>
   </header>
 
+  @if (store.error()) {
+    <p class="field__error" role="alert">{{ store.error() }}</p>
+  }
+
   <!-- Mobile tabs (M6) -->
   <app-segmented class="boxed m-tabs" [options]="tabs()" [(value)]="tab" />
 
@@ -11,7 +15,7 @@
     <div class="tr th" role="row">
       <span role="columnheader">Name</span>
       <span role="columnheader">Filters</span>
-      <span role="columnheader">Notify via</span>
+      <span role="columnheader">Browser alerts</span>
       <span role="columnheader">Matches</span>
       <span role="columnheader">On</span>
     </div>
@@ -27,16 +31,11 @@
           }
         </span>
         <span role="cell">
-          <select
-            class="channel"
-            [attr.aria-label]="'Notify via for ' + s.name"
-            #channel
-            (change)="changeChannel(s, channel.value)"
-          >
-            @for (c of channels; track c) {
-              <option [value]="c" [selected]="c === s.channel">{{ c }}</option>
-            }
-          </select>
+          <app-toggle
+            [checked]="s.browserNotifications"
+            [label]="'Browser notifications for ' + s.name"
+            (checkedChange)="store.setBrowserNotifications(s.id, $event)"
+          />
         </span>
         <span role="cell" class="matches">
           @if (s.newMatches) {

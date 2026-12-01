@@ -160,13 +160,7 @@
     @if (formError()) {
       <span class="field__error form-error" role="alert">{{ formError() }}</span>
     }
-    <span class="matches">
-      @if (matchCount()) {
-        <span class="dot" aria-hidden="true"></span>
-        {{ matchCount() }} saved search{{ matchCount() === 1 ? '' : 'es' }} match. They'll be
-        notified.
-      }
-    </span>
+    <span class="matches"></span>
     <button type="button" class="btn btn--secondary d-only" (click)="close()">Cancel</button>
     <button type="submit" class="btn btn--primary" [disabled]="!canPost()">
       {{ posting() ? 'Posting…' : 'Post item' }}

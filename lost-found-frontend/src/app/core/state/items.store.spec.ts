@@ -131,50 +131,6 @@ describe('ItemsStore', () => {
     expect(items.openItems()).toEqual([]);
   });
 
-  it('notifies matching saved searches of other users (local until US-09)', async () => {
-    await flushLists([]);
-    TestBed.inject(DbStore).update((db) => ({
-      ...db,
-      savedSearches: [
-        {
-          id: 's1',
-          userId: ARUZHAN.userId,
-          name: 'My AirPods',
-          category: 'Electronics',
-          places: ['Library'],
-          query: 'airpods',
-          channel: 'PUSH',
-          on: true,
-          newMatches: 0,
-        },
-      ],
-    }));
-    const draft = {
-      title: 'AirPods case',
-      description: '',
-      category: 'Electronics',
-      place: 'Library',
-    } as const;
-    expect(items.countMatchingSearches(draft)).toBe(1);
-
-    const posting = items.post({
-      ...draft,
-      held: 'With finder',
-      foundAt: new Date().toISOString(),
-      photos: [],
-    });
-    (await nextRequest((r) => r.method === 'POST')).flush(
-      apiItem({ name: 'AirPods case', category: ApiItemCategory.Electronics, cabinet: 'Library' }),
-    );
-    await posting;
-
-    const db = TestBed.inject(DbStore).db();
-    expect(db.notifications[0]).toMatchObject({
-      userId: ARUZHAN.userId,
-      title: 'New match for “My AirPods”: AirPods case',
-    });
-  });
-
   it('marks my item returned with PATCH and removes it from Browse', async () => {
     const mine = apiItem({ number: 20, userFoundId: DANIYAR.userId });
     await flushLists([mine], [mine]);

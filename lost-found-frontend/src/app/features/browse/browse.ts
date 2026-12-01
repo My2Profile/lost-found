@@ -156,7 +156,7 @@ export class Browse {
   }
 
   protected toggleSaved(): void {
-    this.alerts.toggleSaved(this.filter());
+    void this.alerts.toggleSaved(this.filter());
   }
 
   private setParams(params: Record<string, string | null>, replaceUrl = false): void {

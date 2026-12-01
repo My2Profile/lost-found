@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DANIYAR, apiItem, flushLists, signInAs } from '../../../testing/api-fakes';
+import { DANIYAR, apiItem, flushAlerts, flushLists, signInAs } from '../../../testing/api-fakes';
 import { apiErrorInterceptor } from '../../core/api/api-error.interceptor';
 import { ApiItemCategory } from '../../core/api/api.types';
 import { authInterceptor } from '../../core/auth/auth.interceptor';
@@ -52,6 +52,7 @@ describe('Browse (US-03)', () => {
       foundAt: hoursAgo(1),
     });
     await flushLists([...others, olderPhone, newerCase]);
+    await flushAlerts();
     harness.detectChanges();
     expect(harness.routeNativeElement!.querySelectorAll('app-tag-card')).toHaveLength(8);
 
@@ -73,6 +74,7 @@ describe('Browse (US-03)', () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/?cat=Bottles');
     await flushLists([apiItem({ category: ApiItemCategory.Keys })]);
+    await flushAlerts();
     harness.detectChanges();
     expect(harness.routeNativeElement!.textContent).toContain('No matches yet');
   });

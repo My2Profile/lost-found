@@ -1,6 +1,6 @@
 import { Db } from '../models/models';
 
-// Local data that is NOT on the API yet: saved searches, notifications, chats,
+// Local data that is NOT on the API yet: notifications about returned items, chats,
 // and a directory of names seen in chats. Items come from the API (Sprint 1),
 // so the demo items of the design handoff (docs/design/mock-data.json) are gone.
 //
@@ -14,7 +14,6 @@ export function buildSeed(): Db {
     version: DB_VERSION,
     users: [],
     items: [],
-    savedSearches: [],
     notifications: [],
     threads: [],
   };

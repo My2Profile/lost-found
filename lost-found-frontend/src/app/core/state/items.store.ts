@@ -5,15 +5,8 @@ import { ApiFoundItemStatus } from '../api/api.types';
 import { ItemsApiService } from '../api/items-api.service';
 import { AuthService } from '../auth/auth.service';
 import { DbStore } from '../data/db.store';
-import { AppNotification, Category, Db, Item, Place } from '../models/models';
-import {
-  Matchable,
-  matchesFilter,
-  newId,
-  nextItemNo,
-  placeLabel,
-  searchToFilter,
-} from '../util/matching';
+import { Category, Item, Place } from '../models/models';
+import { newId, nextItemNo } from '../util/matching';
 
 /** What the Post form produces. The API fills in number, finder, status. */
 export interface ItemDraft {
@@ -36,8 +29,8 @@ const AUTO_REFRESH_MS = 30_000;
  * Items feature store: the one place that knows how items are read and changed.
  * Components inject this; it talks to the API through ItemsApiService.
  *
- * Saved-search matches, chats and notifications still live in the local DbStore
- * until their APIs exist (Sprints 2–3), so post() and markReturned() also update those.
+ * Chats and the "returned" notification still live in the local DbStore until the chat API
+ * covers them, so markReturned() also updates those. Saved-search alerts are made by the API.
  */
 @Injectable({ providedIn: 'root' })
 export class ItemsStore {
@@ -170,16 +163,6 @@ export class ItemsStore {
     }
   }
 
-  /** How many other people's saved searches this draft would notify. */
-  countMatchingSearches(draft: Matchable): number {
-    const me = this.auth.currentUser()?.id;
-    return this.dbStore
-      .db()
-      .savedSearches.filter(
-        (s) => s.on && s.userId !== me && matchesFilter(draft, searchToFilter(s)),
-      ).length;
-  }
-
   /**
    * US-02: post a found item. Throws ApiError (with fieldErrors on 400).
    * The new item goes to the top of Browse right away.
@@ -202,7 +185,6 @@ export class ItemsStore {
 
     this.openList.update((list) => [item, ...list.filter((i) => i.no !== item.no)]);
     this.myList.update((list) => [item, ...list.filter((i) => i.no !== item.no)]);
-    this.dbStore.update((db) => notifyMatches(db, item));
     return item;
   }
 
@@ -316,34 +298,4 @@ export class ItemsStore {
 
 function byNewest(a: Item, b: Item): number {
   return (b.createdAt ?? b.foundAt).localeCompare(a.createdAt ?? a.foundAt);
-}
-
-/** For each saved search (of someone else) that matches, bump its counter and notify. */
-function notifyMatches(db: Db, item: Item): Db {
-  const matches = db.savedSearches.filter(
-    (s) => s.on && s.userId !== item.finderId && matchesFilter(item, searchToFilter(s)),
-  );
-  if (matches.length === 0) return db;
-
-  const matchedIds = new Set(matches.map((s) => s.id));
-  const now = new Date().toISOString();
-
-  return {
-    ...db,
-    savedSearches: db.savedSearches.map((s) =>
-      matchedIds.has(s.id) ? { ...s, newMatches: s.newMatches + 1 } : s,
-    ),
-    notifications: [
-      ...matches.map<AppNotification>((s) => ({
-        id: newId('n'),
-        userId: s.userId,
-        title: `New match for “${s.name}”: ${item.title}`,
-        sub: placeLabel(item),
-        createdAt: now,
-        read: false,
-        link: `/item/${item.no}`,
-      })),
-      ...db.notifications,
-    ],
-  };
 }

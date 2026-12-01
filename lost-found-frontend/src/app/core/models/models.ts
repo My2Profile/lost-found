@@ -69,27 +69,25 @@ export interface Item {
   returnedAt?: string;
 }
 
-export type NotifyChannel = 'PUSH' | 'EMAIL' | 'PUSH + EMAIL';
-
+/** A saved search. Lives on the server (GET /api/alerts), which also creates its notifications. */
 export interface SavedSearch {
   id: string;
-  userId: string;
   name: string;
   category: CategoryFilter;
   places: Place[];
   query?: string;
-  channel: NotifyChannel;
+  /** Also show a system notification while the site is open. */
+  browserNotifications: boolean;
+  /** Alerts for this search are switched on. */
   on: boolean;
+  /** Matches the user has not opened yet. */
   newMatches: number;
-  /** When it was saved: only items posted after this notify (older ones are already in the list). */
-  createdAt?: string;
-  /** Item numbers already notified for this search, so each item notifies once. */
-  notified?: string[];
 }
 
 export interface AppNotification {
   id: string;
-  userId: string;
+  /** Only set on notifications made in this browser (item returned). Alert notifications come from the API. */
+  userId?: string;
   title: string;
   sub: string;
   createdAt: string;
@@ -127,7 +125,6 @@ export interface Db {
   version: number;
   users: User[];
   items: Item[];
-  savedSearches: SavedSearch[];
   notifications: AppNotification[];
   threads: Thread[];
 }

@@ -86,6 +86,59 @@ export interface ApiMeResponse {
   email: string;
 }
 
+/** PUT /api/alerts/searches/{id}. The id is made by the client (letters, digits, - and _, max 64). */
+export interface ApiSaveSearchRequest {
+  /** required, max 250 */
+  name: string;
+  /** null = any category */
+  category: ApiItemCategory | null;
+  /** Campus places the server knows, max 6. Empty = anywhere. */
+  places: string[];
+  /** max 250 */
+  query: string | null;
+  browserNotifications: boolean;
+  enabled: boolean;
+}
+
+/** PATCH /api/alerts/searches/{id}. Only the fields that are sent change. */
+export interface ApiUpdateSearchRequest {
+  enabled?: boolean;
+  browserNotifications?: boolean;
+}
+
+/** One saved search in GET /api/alerts. */
+export interface ApiSavedSearch {
+  id: string;
+  name: string;
+  category: ApiItemCategory | null;
+  places: string[];
+  query: string | null;
+  browserNotifications: boolean;
+  enabled: boolean;
+  /** Matches the user has not opened yet. */
+  newMatches: number;
+}
+
+/** One notification in GET /api/alerts (the server creates it when a matching item is posted). */
+export interface ApiAlertNotification {
+  id: string;
+  searchName: string;
+  /** Item number, shown as "Nº 0413". */
+  itemNumber: number;
+  itemName: string;
+  cabinet: string;
+  createdAt: string;
+  browserNotifications: boolean;
+  read: boolean;
+}
+
+/** GET /api/alerts: saved searches, the last 100 notifications and the unread count. */
+export interface ApiAlertsResponse {
+  searches: ApiSavedSearch[];
+  notifications: ApiAlertNotification[];
+  unreadCount: number;
+}
+
 /** ASP.NET's standard error body (RFC 7807), e.g. from ValidationProblem(). */
 export interface ApiProblemDetails {
   type?: string;
