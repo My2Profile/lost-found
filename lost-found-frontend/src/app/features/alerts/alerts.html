@@ -69,10 +69,14 @@
         </span>
       </div>
     } @empty {
-      <p class="empty">
-        No saved searches. Filter on <a routerLink="/">Browse</a> and press “Save search & notify
-        me”.
-      </p>
+      @if (store.loaded()) {
+        <p class="empty">
+          No saved searches. Filter on <a routerLink="/">Browse</a> and press “Save search & notify
+          me”.
+        </p>
+      } @else if (!store.error()) {
+        <p class="empty">Loading your saved searches…</p>
+      }
     }
   </div>
 </section>
@@ -101,7 +105,9 @@
         </button>
       </li>
     } @empty {
-      <li class="empty">Nothing yet.</li>
+      @if (store.loaded()) {
+        <li class="empty">Nothing yet.</li>
+      }
     }
   </ul>
 </aside>

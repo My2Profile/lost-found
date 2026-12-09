@@ -8,6 +8,9 @@ import { Matchable, defaultSearchName, newId, sameFilter, searchToFilter } from 
 
 /** New notifications are picked up this often (and when the tab is shown again). */
 const POLL_MS = 30_000;
+/** First load failed: try again after 2 s, 4 s, 6 s, 8 s, then leave it to the 30 s poll. */
+const RETRY_MS = 2_000;
+const MAX_LOAD_RETRIES = 4;
 
 /**
  * Saved searches and notifications of the signed-in user.
@@ -29,8 +32,24 @@ export class AlertsStore {
   private known: Set<string> | null = null;
   private loadedFor: string | null = null;
   private loading: Promise<void> | null = null;
+  private loadingFor: string | null = null;
+
+  /** Bumped by every local change. A server answer that started before a change is stale. */
+  private version = 0;
+  /** Writes (PUT/PATCH/DELETE) sent and not answered yet. */
+  private writes = 0;
+  /** A load was thrown away or a write failed: ask the server again once the writes are done. */
+  private reloadWanted = false;
+  private retries = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly error = signal<string | null>(null);
+
+  /**
+   * True once the server's list has arrived for the signed-in user. Until then an empty list
+   * means "not loaded yet", not "nothing saved", so the pages must not say "No saved searches".
+   */
+  readonly loaded = signal(false);
 
   readonly searches = this.searchList.asReadonly();
 
@@ -64,6 +83,7 @@ export class AlertsStore {
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', poll);
+      this.cancelRetry();
     });
   }
 
@@ -71,23 +91,42 @@ export class AlertsStore {
   refresh(): Promise<void> {
     const me = this.me();
     if (!me) return Promise.resolve();
-    if (this.loading) return this.loading;
+    // A load that belongs to somebody who signed out must not be reused.
+    if (this.loading && this.loadingFor === me) return this.loading;
 
-    this.loading = (async () => {
+    const startedAt = this.version;
+    let load!: Promise<void>; // the load below clears itself in `finally`, after it is assigned
+    load = (async () => {
       try {
         const snapshot = await firstValueFrom(this.api.list(me));
         if (this.me() !== me) return; // signed out / switched user meanwhile
+        if (this.version !== startedAt || this.writes > 0) {
+          // The answer may not include a change made while it was on its way (a search that
+          // was just saved would vanish from the screen). Ask again when the writes are done.
+          this.reloadWanted = true;
+          return;
+        }
         this.searchList.set(snapshot.searches);
         this.notificationList.set(snapshot.notifications);
+        this.loaded.set(true);
+        this.retries = 0;
         this.error.set(null);
         this.popUpNew(snapshot.notifications);
       } catch (error) {
+        if (this.me() !== me) return;
         this.error.set(error instanceof Error ? error.message : 'Could not load alerts.');
+        if (!this.loaded()) this.retrySoon();
       } finally {
-        this.loading = null;
+        if (this.loading === load) {
+          this.loading = null;
+          this.loadingFor = null;
+        }
+        this.reloadIfWanted();
       }
     })();
-    return this.loading;
+    this.loading = load;
+    this.loadingFor = me;
+    return load;
   }
 
   findSaved(filter: ItemFilter): SavedSearch | undefined {
@@ -177,13 +216,43 @@ export class AlertsStore {
 
   /** Run a write; if it fails, show the error and reload the server's truth. */
   private send(request: Observable<unknown>): void {
-    firstValueFrom(request).then(
-      () => this.error.set(null),
-      (error: unknown) => {
-        this.error.set(error instanceof Error ? error.message : 'Could not save the change.');
-        void this.refresh();
-      },
-    );
+    this.version++;
+    this.writes++;
+    firstValueFrom(request)
+      .then(
+        () => this.error.set(null),
+        (error: unknown) => {
+          this.error.set(error instanceof Error ? error.message : 'Could not save the change.');
+          this.reloadWanted = true;
+        },
+      )
+      .finally(() => {
+        this.writes--;
+        this.reloadIfWanted();
+      });
+  }
+
+  /** Reload once no write is on its way, so the answer includes all of them. */
+  private reloadIfWanted(): void {
+    if (!this.reloadWanted || this.writes > 0 || this.loading) return;
+    this.reloadWanted = false;
+    void this.refresh();
+  }
+
+  /** The first load failed (server restarting, token not ready): try again instead of waiting. */
+  private retrySoon(): void {
+    if (this.retryTimer || this.retries >= MAX_LOAD_RETRIES) return;
+    this.retries++;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.refresh();
+    }, RETRY_MS * this.retries);
+  }
+
+  private cancelRetry(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retries = 0;
   }
 
   private patchSearch(id: string, patch: Partial<SavedSearch>): void {
@@ -207,6 +276,9 @@ export class AlertsStore {
     this.notificationList.set([]);
     this.known = null;
     this.loadedFor = null;
+    this.loaded.set(false);
+    this.reloadWanted = false;
+    this.cancelRetry();
     this.error.set(null);
   }
 }

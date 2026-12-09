@@ -76,7 +76,12 @@
 
   <div class="m-notify">
     <span>Notify me about new matches</span>
-    <button type="button" [class.on]="isSaved()" (click)="toggleSaved()">
+    <button
+      type="button"
+      [class.on]="isSaved()"
+      [disabled]="!alerts.loaded()"
+      (click)="toggleSaved()"
+    >
       {{ isSaved() ? '✓ Saved' : 'Save' }}
     </button>
   </div>
@@ -93,6 +98,7 @@
       class="btn"
       [class.btn--secondary]="!isSaved()"
       [class.btn--success]="isSaved()"
+      [disabled]="!alerts.loaded()"
       (click)="toggleSaved()"
     >
       {{ isSaved() ? '✓ Alerts on for this search' : 'Save search & notify me' }}
@@ -101,6 +107,10 @@
       {{ sortOrder() === 'newest' ? 'Newest' : 'Oldest' }} ▾
     </button>
   </div>
+
+  @if (alerts.error()) {
+    <p class="empty" role="alert">{{ alerts.error() }}</p>
+  }
 
   @if (error()) {
     <div class="empty" role="alert">
