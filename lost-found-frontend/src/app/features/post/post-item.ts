@@ -19,7 +19,8 @@ import { Photo } from '../../shared/ui/photo';
 import { SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { TagCard } from '../../shared/ui/tag-card';
 
-const MAX_PHOTOS = 3;
+/** The API stores one photo per item, so the form must not accept more. */
+const MAX_PHOTOS = 1;
 
 /** Same limits as the backend's CreateFoundItemRequest ([StringLength]). */
 export const LIMITS = { title: 150, description: 1024, placeDetail: 60 } as const;
@@ -129,8 +130,14 @@ export class PostItem {
   protected async addPhotos(input: HTMLInputElement): Promise<void> {
     const files = Array.from(input.files ?? []).slice(0, MAX_PHOTOS - this.photos().length);
     input.value = '';
-    const urls = await Promise.all(files.map((f) => resizeImage(f)));
-    this.photos.update((current) => [...current, ...urls].slice(0, MAX_PHOTOS));
+    this.formError.set('');
+    try {
+      const urls = await Promise.all(files.map((f) => resizeImage(f)));
+      this.photos.update((current) => [...current, ...urls].slice(0, MAX_PHOTOS));
+    } catch {
+      // e.g. a HEIC file in a browser that can't decode it
+      this.formError.set("Couldn't read that photo. Use a JPEG or PNG.");
+    }
   }
 
   protected removePhoto(index: number): void {
@@ -158,7 +165,7 @@ export class PostItem {
     const v = this.form.getRawValue();
     this.posting.set(true);
     try {
-      const item = await this.itemsStore.post({
+      const { item, photoFailed } = await this.itemsStore.post({
         title: v.title.trim(),
         category: v.category as Category,
         place: v.place as Place,
@@ -168,6 +175,9 @@ export class PostItem {
         description: v.description.trim(),
         photos: this.photos(),
       });
+      if (photoFailed) {
+        alert('The item was posted, but the photo could not be uploaded.');
+      }
       // The item is saved. If the page can't open (e.g. the site was just updated
       // and old files are gone), load it fresh instead of showing "could not post".
       const opened = await this.router.navigate(['/item', item.no]).catch(() => false);

@@ -9,7 +9,7 @@
       type="button"
       class="settings-btn"
       [attr.aria-expanded]="settingsOpen()"
-      (click)="settingsOpen.set(!settingsOpen())"
+      (click)="toggleSettings()"
     >
       Settings
     </button>
@@ -17,6 +17,40 @@
 
   @if (settingsOpen()) {
     <section class="settings" aria-label="Settings">
+      <p class="label">Browser notifications</p>
+      @switch (notifications.state()) {
+        @case ('granted') {
+          <p class="hint">
+            On. You get a pop-up for new matches while the site is open, even in a background tab.
+          </p>
+          <div class="actions">
+            <button type="button" class="btn btn--secondary" (click)="testNotification()">
+              Send test notification
+            </button>
+          </div>
+          @if (testResult()) {
+            <p class="hint" role="status">{{ testResult() }}</p>
+          }
+        }
+        @case ('default') {
+          <p class="hint">Get a pop-up when an item matching a saved search is posted.</p>
+          <div class="actions">
+            <button type="button" class="btn btn--secondary" (click)="enableNotifications()">
+              Turn on notifications
+            </button>
+          </div>
+        }
+        @case ('denied') {
+          <p class="hint">
+            Blocked. Allow notifications for this site in your browser's settings, then reload.
+          </p>
+        }
+        @default {
+          <p class="hint">
+            Not available here. Your matches are still listed under Saved searches.
+          </p>
+        }
+      }
       @if (auth.mode === 'dev') {
         <p class="label">Demo · switch user</p>
         <p class="hint">

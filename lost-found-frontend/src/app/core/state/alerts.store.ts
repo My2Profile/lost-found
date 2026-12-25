@@ -3,6 +3,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { AlertsApiService } from '../api/alerts-api.service';
 import { categoryToApi, joinCabinet } from '../api/items-api.mapper';
 import { AuthService } from '../auth/auth.service';
+import { BrowserNotifications } from '../notifications/browser-notifications';
 import { AppNotification, ItemFilter, NotifyChannel, SavedSearch } from '../models/models';
 import { Matchable, defaultSearchName, newId, sameFilter, searchToFilter } from '../util/matching';
 
@@ -23,6 +24,7 @@ const MAX_LOAD_RETRIES = 4;
 export class AlertsStore {
   private readonly api = inject(AlertsApiService);
   private readonly auth = inject(AuthService);
+  private readonly browserNotifications = inject(BrowserNotifications);
   private readonly me = computed(() => this.auth.currentUser()?.id);
 
   private readonly searchList = signal<SavedSearch[]>([]);
@@ -75,8 +77,10 @@ export class AlertsStore {
       });
     });
 
+    // Keep polling in a background tab when pop-ups are wanted: that is when they matter.
     const poll = () => {
-      if (this.me() && document.visibilityState === 'visible') void this.refresh();
+      if (!this.me()) return;
+      if (document.visibilityState === 'visible' || this.wantsPopUps()) void this.refresh();
     };
     const timer = setInterval(poll, POLL_MS);
     document.addEventListener('visibilitychange', poll);
@@ -154,7 +158,7 @@ export class AlertsStore {
       on: true,
       newMatches: 0,
     };
-    if (channel === 'BROWSER') askForBrowserNotifications();
+    if (channel === 'BROWSER') void this.browserNotifications.enable();
     this.searchList.update((list) => [...list, search]);
     this.send(this.api.save(search));
   }
@@ -165,7 +169,7 @@ export class AlertsStore {
   }
 
   setChannel(id: string, channel: NotifyChannel): void {
-    if (channel === 'BROWSER') askForBrowserNotifications();
+    if (channel === 'BROWSER') void this.browserNotifications.enable();
     this.patchSearch(id, { channel });
     this.send(this.api.update(id, { browserNotifications: channel === 'BROWSER' }));
   }
@@ -268,7 +272,25 @@ export class AlertsStore {
     const fresh = notifications.filter((n) => !this.known!.has(n.id));
     fresh.forEach((n) => this.known!.add(n.id));
     const toShow = fresh.filter((n) => !n.read && n.browser);
-    if (toShow.length > 0) showBrowserNotification(toShow);
+    if (toShow.length > 0) this.popUp(toShow);
+  }
+
+  private popUp(notifications: AppNotification[]): void {
+    const [first] = notifications;
+    const more = notifications.length - 1;
+    void this.browserNotifications.show({
+      title: first.title,
+      body: more ? `${first.sub} · and ${more} more` : first.sub,
+      tag: `alert-${first.id}`,
+      link: more ? '/alerts' : first.link,
+    });
+  }
+
+  private wantsPopUps(): boolean {
+    return (
+      this.browserNotifications.state() === 'granted' &&
+      this.searches().some((s) => s.on && s.channel === 'BROWSER')
+    );
   }
 
   private clear(): void {
@@ -285,30 +307,4 @@ export class AlertsStore {
 
 function isGuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
-
-function askForBrowserNotifications(): void {
-  if (typeof Notification === 'undefined') return;
-  if (Notification.permission === 'default') void Notification.requestPermission();
-}
-
-/** A system notification while the site is open in some tab (there is no push server). */
-function showBrowserNotification(notifications: AppNotification[]): void {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  try {
-    const [first] = notifications;
-    const note = new Notification(first.title, {
-      body:
-        notifications.length > 1
-          ? `${first.sub} · and ${notifications.length - 1} more`
-          : first.sub,
-      tag: `alert-${first.id}`,
-    });
-    note.onclick = () => {
-      window.focus();
-      window.location.assign(notifications.length > 1 ? '/alerts' : first.link);
-    };
-  } catch {
-    /* some browsers (Android Chrome) only allow notifications from a service worker */
-  }
 }

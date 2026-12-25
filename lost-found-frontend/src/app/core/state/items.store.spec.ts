@@ -98,7 +98,7 @@ describe('ItemsStore', () => {
       { status: 201, statusText: 'Created' },
     );
 
-    const item = await posting;
+    const { item } = await posting;
     expect(item.no).toBe('0413');
     expect(items.openItems()[0]).toMatchObject({
       no: '0413',

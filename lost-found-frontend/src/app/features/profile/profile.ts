@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { DbStore } from '../../core/data/db.store';
+import { BrowserNotifications } from '../../core/notifications/browser-notifications';
 import { Item } from '../../core/models/models';
 import { ChatStore } from '../../core/state/chat.store';
 import { ItemsStore } from '../../core/state/items.store';
@@ -23,6 +24,7 @@ export class Profile {
   private readonly dbStore = inject(DbStore);
   private readonly chat = inject(ChatStore);
   protected readonly auth = inject(AuthService);
+  protected readonly notifications = inject(BrowserNotifications);
   protected readonly items = inject(ItemsStore);
 
   protected readonly tab = signal<Tab>('posted');
@@ -40,6 +42,31 @@ export class Profile {
     const people = this.chat.threads().filter((t) => t.itemNo === item.no).length;
     if (people === 0) return 'No messages yet';
     return `${people} ${people === 1 ? 'person' : 'people'} messaged`;
+  }
+
+  /** Result of "Send test notification". */
+  protected readonly testResult = signal('');
+
+  protected toggleSettings(): void {
+    this.notifications.refreshState();
+    this.testResult.set('');
+    this.settingsOpen.update((open) => !open);
+  }
+
+  protected async enableNotifications(): Promise<void> {
+    await this.notifications.enable();
+  }
+
+  protected async testNotification(): Promise<void> {
+    const shown = await this.notifications.show({
+      title: 'Lost & Found',
+      body: 'Browser notifications are working.',
+      tag: 'test',
+      link: '/alerts',
+    });
+    this.testResult.set(
+      shown ? 'Test notification sent.' : 'This browser could not show a notification.',
+    );
   }
 
   /** Dev mode only: sign in as another demo student. */

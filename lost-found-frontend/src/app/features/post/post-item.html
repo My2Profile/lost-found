@@ -26,12 +26,11 @@
               #file
               type="file"
               accept="image/*"
-              multiple
               class="visually-hidden"
               (change)="addPhotos(file)"
             />
             <span aria-hidden="true">+</span>
-            <span class="visually-hidden">Add photos</span>
+            <span class="visually-hidden">Add a photo</span>
           </label>
         }
         @for (photo of photos(); track $index) {

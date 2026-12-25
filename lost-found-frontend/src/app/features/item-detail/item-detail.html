@@ -75,7 +75,10 @@
           <div>
             <p class="finder-name">{{ isFinder() ? 'You found this' : finder.name }}</p>
             @if (finder.returnedCount) {
-              <p class="muted">Returned {{ finder.returnedCount }} items before</p>
+              <p class="muted">
+                Returned {{ finder.returnedCount }}
+                {{ finder.returnedCount === 1 ? 'item' : 'items' }} before
+              </p>
             } @else {
               <p class="muted">KBTU student</p>
             }

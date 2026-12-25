@@ -59,7 +59,9 @@ export class SignIn {
   protected async microsoft(): Promise<void> {
     this.busy.set(true);
     try {
-      await this.auth.signInWithMicrosoft(this.returnTo);
+      if (await this.auth.signInWithMicrosoft(this.returnTo)) {
+        await this.router.navigateByUrl(this.returnTo);
+      }
     } catch (error) {
       this.localError.set(error instanceof Error ? error.message : 'Sign-in failed.');
       this.busy.set(false);

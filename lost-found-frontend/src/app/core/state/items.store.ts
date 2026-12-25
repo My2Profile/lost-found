@@ -166,12 +166,14 @@ export class ItemsStore {
   /**
    * US-02: post a found item. Throws ApiError (with fieldErrors on 400).
    * The new item goes to the top of Browse right away.
+   * `photoFailed`: the item was posted but its photo was not.
    */
-  async post(draft: ItemDraft): Promise<Item> {
+  async post(draft: ItemDraft): Promise<{ item: Item; photoFailed: boolean }> {
     let item = await firstValueFrom(this.api.create(draft));
 
     // One photo per item in the API for now (US-11 adds up to 3).
     // The item is already posted, so a failed upload must not fail the post.
+    let photoFailed = false;
     const [firstPhoto] = draft.photos;
     if (firstPhoto && item.id) {
       try {
@@ -179,14 +181,14 @@ export class ItemsStore {
         const { photoUrl } = await firstValueFrom(this.api.uploadPhoto(item.id, blob));
         item = { ...item, photos: [photoUrl] };
       } catch {
-        /* keep the item without a photo */
+        photoFailed = true; // keep the item without a photo
       }
     }
 
     this.openList.update((list) => [item, ...list.filter((i) => i.no !== item.no)]);
     this.myList.update((list) => [item, ...list.filter((i) => i.no !== item.no)]);
     // Saved-search notifications are created by the server (POST /api/items).
-    return item;
+    return { item, photoFailed };
   }
 
   /** Finder only (the API answers 403 otherwise). Closes the item. */

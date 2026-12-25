@@ -73,11 +73,16 @@ export class AuthService {
     return value.endsWith(UNIVERSITY_DOMAIN) && value.length > UNIVERSITY_DOMAIN.length;
   }
 
-  /** Microsoft sign-in: leaves the app and comes back to `returnTo`. */
-  async signInWithMicrosoft(returnTo = '/', loginHint?: string): Promise<void> {
+  /**
+   * Microsoft sign-in. Normally leaves the app and comes back to `returnTo` (resolves to false);
+   * inside Teams it finishes here and resolves to true.
+   */
+  async signInWithMicrosoft(returnTo = '/', loginHint?: string): Promise<boolean> {
     if (!this.msal) throw new Error('Microsoft sign-in is off in this build');
     this.error.set('');
-    await this.msal.signIn(returnTo, loginHint);
+    if (!(await this.msal.signIn(returnTo, loginHint))) return false;
+    await this.loadMe();
+    return true;
   }
 
   /** Dev sign-in: any @kbtu.kz address. Resolves to null (and sets `error`) on failure. */
