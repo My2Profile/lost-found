@@ -235,4 +235,32 @@ describe('ItemsStore', () => {
     expect(second.status).toBe(429);
     http.expectNone((r) => r.method === 'POST');
   });
+
+  it('keeps a deleted post gone when an older list arrives afterwards', async () => {
+    const mine = apiItem({ number: 31, userFoundId: DANIYAR.userId });
+    await flushLists([mine], [mine]);
+
+    items.refresh(true);
+    const oldOpen = await nextRequest(
+      (r) => r.url === '/api/items' && !r.params.get('mine') && r.params.get('pageSize') !== '1',
+    );
+    const oldMine = await nextRequest((r) => r.params.get('mine') === 'true');
+
+    const removing = items.remove('0031');
+    // Already deleted elsewhere: the post still has to leave the screen.
+    (await nextRequest((r) => r.method === 'DELETE')).flush(null, {
+      status: 404,
+      statusText: 'Not Found',
+    });
+    await removing;
+
+    const page = { items: [mine], totalCount: 1, page: 1, pageSize: 20 };
+    oldOpen.flush(page);
+    oldMine.flush(page);
+    await settle();
+
+    expect(items.openItems()).toEqual([]);
+    expect(items.myPosts()).toEqual([]);
+    expect(items.byNo('0031')).toBeUndefined();
+  });
 });

@@ -101,6 +101,12 @@ describe('Post a found item (US-02)', () => {
     expect(el.textContent).toContain('Say what you found.');
   });
 
+  it('does not accept a title of spaces only', () => {
+    fillValid();
+    set('#title', '   ');
+    expect(postButton().disabled).toBe(true);
+  });
+
   it('needs a real room number', () => {
     for (const room of ['', 'Library', '12345']) {
       fillValid();

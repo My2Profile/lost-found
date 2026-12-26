@@ -134,7 +134,7 @@ export class AlertsStore {
         this.popUpNew(snapshot.notifications);
       } catch (error) {
         if (this.me() !== me) return;
-        this.error.set(error instanceof Error ? error.message : 'Could not load alerts.');
+        this.error.set(error instanceof ApiError ? error.message : 'Could not load alerts.');
         if (!this.loaded()) this.retrySoon();
       } finally {
         if (this.loading === load) {
@@ -161,7 +161,7 @@ export class AlertsStore {
       this.older.update((list) => [...list, ...page.notifications]);
       this.hasMore.set(page.hasMore);
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'Could not load more.');
+      this.error.set(error instanceof ApiError ? error.message : 'Could not load more.');
     } finally {
       this.loadingMore.set(false);
     }

@@ -38,7 +38,8 @@ export const LIMITS = { title: 150, description: 1024, room: ROOM_MAX_LENGTH } a
 /** Custom validator: a date-time in the future is invalid (the API rejects it too). */
 export function notInFuture(control: AbstractControl<string>): ValidationErrors | null {
   const value = control.value ? new Date(control.value).getTime() : NaN;
-  return value > Date.now() ? { future: true } : null;
+  // The API allows the device clock to be 2 minutes off.
+  return value > Date.now() + 2 * 60_000 ? { future: true } : null;
 }
 
 /**
@@ -72,7 +73,11 @@ export class PostItem {
   }));
 
   protected readonly form = this.fb.group({
-    title: ['', [Validators.required, Validators.maxLength(LIMITS.title)]],
+    title: [
+      '',
+      // Spaces only is empty: the API trims the name.
+      [Validators.required, Validators.pattern(/\S/), Validators.maxLength(LIMITS.title)],
+    ],
     category: ['' as Category | '', Validators.required],
     foundAt: [toLocalInputValue(new Date()), [Validators.required, notInFuture]],
     place: ['' as Place | '', Validators.required],

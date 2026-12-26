@@ -34,6 +34,9 @@
           @for (t of tags(s); track t) {
             <span class="tag">{{ t }}</span>
           }
+          @if (isRetired(s)) {
+            <span class="tag">Building no longer exists</span>
+          }
         </span>
         <span role="cell">
           <select
@@ -96,6 +99,14 @@
       <button type="button" class="link" (click)="store.markAllRead()">Mark all read</button>
     }
   </header>
+
+  <!-- Mobile opens on this tab: a load failure must be visible here too -->
+  @if (store.error()) {
+    <p class="empty m-error" role="alert">
+      {{ store.error() }}
+      <button type="button" class="link" (click)="store.refresh()">Try again</button>
+    </p>
+  }
 
   <ul class="notif-list">
     @for (n of store.notifications(); track n.id) {

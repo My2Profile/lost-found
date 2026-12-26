@@ -66,6 +66,7 @@
       #box
       type="search"
       placeholder="Search found items"
+      maxlength="250"
       [value]="q() ?? ''"
       (input)="setQuery(box.value)"
     />

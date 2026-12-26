@@ -119,17 +119,19 @@ export class ItemsStore {
     for (const list of [this.extra(), this.myList(), this.openList()]) {
       for (const item of list) byNo.set(item.no, item);
     }
-    return [...byNo.values()];
+    return this.notDeleted([...byNo.values()]);
   });
 
   /** Browse (US-03): open items matching the filters. */
-  readonly openItems = computed(() => this.openList().filter((i) => i.status === 'open'));
+  readonly openItems = computed(() =>
+    this.notDeleted(this.openList()).filter((i) => i.status === 'open'),
+  );
 
   /** Shown on the Post preview. The API assigns the real one. */
   readonly nextNo = computed(() => nextItemNo(this.items()));
 
   /** Items the current user posted (for the chosen tab). */
-  readonly myPosts = computed(() => [...this.myList()].sort(byNewest));
+  readonly myPosts = computed(() => this.notDeleted(this.myList()).sort(byNewest));
 
   constructor() {
     this.browse$
@@ -146,9 +148,9 @@ export class ItemsStore {
           this.applyBrowse(result, load.quiet);
         } else if (more) {
           this.pages--;
-          this.toasts.error(error?.message ?? 'Could not load more.');
+          this.toasts.error(shown(error, 'Could not load more.'));
         } else if (!load.quiet) {
-          this.error.set(error?.message ?? 'Could not load items.');
+          this.error.set(shown(error, 'Could not load items.'));
         }
       });
 
@@ -164,7 +166,7 @@ export class ItemsStore {
           this.myHasMore.set(result.hasMore);
           this.myPostsError.set(null);
         } else if (!load.quiet) {
-          this.myPostsError.set(error?.message ?? 'Could not load your posts.');
+          this.myPostsError.set(shown(error, 'Could not load your posts.'));
         }
       });
 
@@ -409,7 +411,12 @@ export class ItemsStore {
   async remove(no: string): Promise<void> {
     const item = this.byNo(no);
     if (!item?.id) return;
-    await firstValueFrom(this.api.delete(item.id));
+    try {
+      await firstValueFrom(this.api.delete(item.id));
+    } catch (error) {
+      // 404: somebody (or another tab) already deleted it, which is what was wanted.
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }
     this.forget(item.id);
     this.statsChanged();
   }
@@ -419,6 +426,12 @@ export class ItemsStore {
   private async upload(id: string, dataUrl: string): Promise<string> {
     const blob = await (await fetch(dataUrl)).blob();
     return (await firstValueFrom(this.api.uploadPhoto(id, blob))).photoUrl;
+  }
+
+  /** A list loaded before a delete can arrive after it: deleted posts stay deleted. */
+  private notDeleted(list: Item[]): Item[] {
+    const gone = this.gone();
+    return list.filter((i) => !gone.has(i.id as string));
   }
 
   private statsChanged(): void {
@@ -598,4 +611,9 @@ export class ItemsStore {
 
 function byNewest(a: Item, b: Item): number {
   return (b.createdAt ?? b.foundAt).localeCompare(a.createdAt ?? a.foundAt);
+}
+
+/** Only our own messages reach the screen, never a JavaScript one. */
+function shown(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
 }

@@ -150,6 +150,9 @@
           [value]="form.controls.held.value"
           (valueChange)="form.controls.held.setValue($event)"
         />
+        @if (form.controls.held.errors; as errors) {
+          <span class="field__error">{{ errors['server'] || 'Choose where the item is.' }}</span>
+        }
       </div>
     </div>
 
