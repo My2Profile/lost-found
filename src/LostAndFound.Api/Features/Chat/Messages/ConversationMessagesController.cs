@@ -19,7 +19,7 @@ namespace LostAndFound.Api.Features.Chat.Messages;
 public sealed class ConversationMessagesController(ChatMessageService messages, ChatEvents events, AppDbContext db, ChatDbContext chatDb) : ControllerBase
 {
     [HttpPost]
-    [EnableRateLimiting(RateLimitPolicies.CreateConversation)]
+    [EnableRateLimiting(RateLimitPolicies.SendMessage)]
     public async Task<IActionResult> Send(Guid conversationId, [FromBody] SendChatMessageRequest request, CancellationToken cancellationToken)
     {
         if(User.GetUserId() is not {} userId){

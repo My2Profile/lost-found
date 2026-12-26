@@ -18,7 +18,7 @@ namespace LostAndFound.Api.Features.Alerts;
 public sealed class AlertsController(AppDbContext db) : ControllerBase
 {
     [HttpPut("searches/{id}")]
-    [EnableRateLimiting(RateLimitPolicies.SaveSearch)]
+    [EnableRateLimiting(RateLimitPolicies.MatchCount)]
     public async Task<IActionResult> Save(
         [RegularExpression("^[a-zA-Z0-9_-]{1,64}$")]
         string id,

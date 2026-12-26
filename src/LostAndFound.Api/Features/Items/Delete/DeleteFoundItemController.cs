@@ -1,5 +1,7 @@
 using LostAndFound.Api.Features.Identity;
 using LostAndFound.Api.Infrastructure.Persistence;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,10 +13,10 @@ namespace LostAndFound.Api.Features.Items.Delete;
 [Route("api/items")]
 [Authorize]
 [RequiredScope("access_as_user")]
-public sealed class DeleteFoundItemController(
-    AppDbContext db) : ControllerBase
+public sealed class DeleteFoundItemController(AppDbContext db) : ControllerBase
 {
     [HttpDelete("{id:guid}")]
+    [EnableRateLimiting(RateLimitPolicies.DeleteItem)]
     public async Task<IActionResult> Delete(
         Guid id,
         CancellationToken cancellationToken)
