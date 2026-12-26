@@ -21,6 +21,7 @@ export enum ApiFoundItemStatus {
   Open = 0,
   Claimed = 1,
   Returned = 2,
+  Deleted = 3,
 }
 
 /** C# `FoundItemDto`: one item, the same shape from list, details and create. */
@@ -44,10 +45,15 @@ export interface ApiFoundItem {
   photoUrl: string | null;
 }
 
-/** GET /api/items?category&status&cabinet&mine&page&pageSize */
+/** GET /api/items?q&building&room&category&status&period&mine&page&pageSize */
 export interface ApiSearchFoundItemsRequest {
+  /** Searches name and description. */
+  q?: string;
+  building?: string;
+  room?: string;
   category?: ApiItemCategory;
   status?: ApiFoundItemStatus;
+  period?: 'Today' | 'Last7Days' | 'Last30Days';
   cabinet?: string;
   /** Only the current user's posts. */
   mine?: boolean;
@@ -79,6 +85,22 @@ export interface ApiCreateFoundItemRequest {
   foundAt: string;
 }
 
+/** POST /api/items/statuses (max 100 ids) */
+export interface ApiItemStatusesResponse {
+  items: { id: string; number: number; status: ApiFoundItemStatus; isAvailable: boolean }[];
+  /** Deleted or unknown. */
+  missingIds: string[];
+}
+
+/** GET /api/items/my-stats */
+export interface ApiMyStats {
+  total: number;
+  open: number;
+  returned: number;
+  /** Percent. */
+  returnRate: number;
+}
+
 /** GET /api/me */
 export interface ApiMeResponse {
   userId: string;
@@ -93,4 +115,8 @@ export interface ApiProblemDetails {
   status?: number;
   detail?: string;
   errors?: Record<string, string[]>;
+  /** Business errors: "ITEM_RETURNED", "RATE_LIMIT_EXCEEDED", ... */
+  code?: string;
+  message?: string;
+  retryAfterSeconds?: number;
 }

@@ -17,6 +17,7 @@ import { apiErrorInterceptor } from './core/api/api-error.interceptor';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
 import { PageTitleStrategy } from './core/page-title.strategy';
+import { initTeamsTab } from './core/teams/teams-host';
 
 /**
  * Application-wide providers (what NgModule `providers` used to be).
@@ -39,6 +40,8 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withFetch(), withInterceptors([apiErrorInterceptor, authInterceptor])),
     // Restore the session (MSAL redirect / dev user) before the first route guard runs.
     provideAppInitializer(() => inject(AuthService).init()),
+    // Not awaited: the app must not depend on Teams answering.
+    provideAppInitializer(() => void initTeamsTab()),
     { provide: TitleStrategy, useClass: PageTitleStrategy },
   ],
 };

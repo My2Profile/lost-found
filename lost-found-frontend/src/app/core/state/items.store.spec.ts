@@ -59,7 +59,7 @@ describe('ItemsStore', () => {
     });
     await settle();
 
-    expect(items.error()).toBe('Cannot reach the server. Is the API running?');
+    expect(items.error()).toBe("Can't reach the server. Check your connection and try again.");
   });
 
   // US-02 scenario 1: the item appears at the top of Browse with the next Nº.
@@ -69,8 +69,8 @@ describe('ItemsStore', () => {
     const posting = items.post({
       title: ' AirPods Pro case ',
       category: 'Electronics',
-      place: 'Library',
-      placeDetail: '2nd floor',
+      place: 'Main building',
+      placeDetail: '210',
       held: 'With finder',
       foundAt: '2026-10-27T06:30:00.000Z',
       description: 'White',
@@ -83,7 +83,7 @@ describe('ItemsStore', () => {
       name: 'AirPods Pro case',
       description: 'White',
       category: ApiItemCategory.Electronics,
-      cabinet: 'Library · 2nd floor',
+      cabinet: 'Main building, 210',
       heldAt: 'With finder',
       foundAt: '2026-10-27T06:30:00.000Z',
     });
@@ -92,18 +92,18 @@ describe('ItemsStore', () => {
         number: 413,
         name: 'AirPods Pro case',
         category: ApiItemCategory.Electronics,
-        cabinet: 'Library · 2nd floor',
+        cabinet: 'Main building, 210',
         userFoundId: DANIYAR.userId,
       }),
       { status: 201, statusText: 'Created' },
     );
 
-    const item = await posting;
+    const { item } = await posting;
     expect(item.no).toBe('0413');
     expect(items.openItems()[0]).toMatchObject({
       no: '0413',
-      place: 'Library',
-      placeDetail: '2nd floor',
+      place: 'Main building',
+      placeDetail: '210',
     });
     expect(items.myPosts()[0].no).toBe('0413');
   });
@@ -114,7 +114,7 @@ describe('ItemsStore', () => {
     const posting = items.post({
       title: 'Keys',
       category: 'Keys',
-      place: 'Dorms',
+      place: 'Dorm',
       held: 'With finder',
       foundAt: '2099-01-01T00:00:00.000Z',
       description: '',
@@ -165,5 +165,102 @@ describe('ItemsStore', () => {
       statusText: 'Not Found',
     });
     expect(await missing).toBeUndefined();
+  });
+
+  it('deletes my post everywhere', async () => {
+    const mine = apiItem({ number: 30, userFoundId: DANIYAR.userId });
+    await flushLists([mine], [mine]);
+
+    const removing = items.remove('0030');
+    const req = await nextRequest((r) => r.method === 'DELETE');
+    expect(req.request.url).toBe(`/api/items/${mine.id}`);
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await removing;
+
+    expect(items.byNo('0030')).toBeUndefined();
+    expect(items.openItems()).toEqual([]);
+    expect(items.myPosts()).toEqual([]);
+    expect(items.isGone(mine.id)).toBe(true);
+  });
+
+  it('checks many statuses with one request and drops deleted posts', async () => {
+    await flushLists([]);
+    const first = apiItem({ number: 50 });
+    const second = apiItem({ number: 51 });
+    for (const [no, body] of [
+      ['50', first],
+      ['51', second],
+    ] as const) {
+      const loading = items.load(no);
+      (await nextRequest((r) => r.url === `/api/items/${no}`)).flush(body);
+      await loading;
+    }
+
+    const checking = items.checkStatuses();
+    const req = await nextRequest((r) => r.url === '/api/items/statuses');
+    expect(req.request.body).toEqual({ ids: [second.id, first.id] });
+    req.flush({
+      items: [{ id: first.id, number: 50, status: 2, isAvailable: false }],
+      missingIds: [second.id],
+    });
+    await checking;
+
+    expect(items.byNo('0050')?.status).toBe('returned');
+    expect(items.byNo('0051')).toBeUndefined();
+  });
+
+  it('holds back a repeated write after a 429 until the wait is over', async () => {
+    await flushLists([]);
+    const draft = {
+      title: 'Keys',
+      category: 'Keys',
+      place: 'Dorm',
+      placeDetail: '305',
+      held: 'With finder',
+      foundAt: '2026-10-27T06:30:00.000Z',
+      description: '',
+      photos: [],
+    } as const;
+
+    const first = items.post({ ...draft, photos: [] }).catch((e: unknown) => e as ApiError);
+    (await nextRequest((r) => r.method === 'POST')).flush(
+      { code: 'RATE_LIMIT_EXCEEDED', retryAfterSeconds: 47 },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '47' } },
+    );
+    expect(((await first) as ApiError).retryAfter).toBe(47);
+
+    const second = (await items
+      .post({ ...draft, photos: [] })
+      .catch((e: unknown) => e)) as ApiError;
+    expect(second.status).toBe(429);
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('keeps a deleted post gone when an older list arrives afterwards', async () => {
+    const mine = apiItem({ number: 31, userFoundId: DANIYAR.userId });
+    await flushLists([mine], [mine]);
+
+    items.refresh(true);
+    const oldOpen = await nextRequest(
+      (r) => r.url === '/api/items' && !r.params.get('mine') && r.params.get('pageSize') !== '1',
+    );
+    const oldMine = await nextRequest((r) => r.params.get('mine') === 'true');
+
+    const removing = items.remove('0031');
+    // Already deleted elsewhere: the post still has to leave the screen.
+    (await nextRequest((r) => r.method === 'DELETE')).flush(null, {
+      status: 404,
+      statusText: 'Not Found',
+    });
+    await removing;
+
+    const page = { items: [mine], totalCount: 1, page: 1, pageSize: 20 };
+    oldOpen.flush(page);
+    oldMine.flush(page);
+    await settle();
+
+    expect(items.openItems()).toEqual([]);
+    expect(items.myPosts()).toEqual([]);
+    expect(items.byNo('0031')).toBeUndefined();
   });
 });

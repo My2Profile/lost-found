@@ -1,14 +1,15 @@
-import { Item, ItemFilter, SavedSearch, TimeRange } from '../models/models';
+import { Item, ItemFilter, SavedSearch } from '../models/models';
+import { formatPlace, matchesPlaces } from './locations';
 
 // Pure functions: no Angular, no state. Easy to read, easy to unit test.
 // Browse filtering and saved-search notifications share the same rule.
 
 /** The fields matching looks at, so a half-filled Post form can be checked too. */
-export type Matchable = Pick<Item, 'title' | 'description' | 'category' | 'place'>;
+export type Matchable = Pick<Item, 'title' | 'description' | 'category' | 'place' | 'placeDetail'>;
 
 export function matchesFilter(item: Matchable, filter: ItemFilter): boolean {
   if (filter.category !== 'All' && item.category !== filter.category) return false;
-  if (filter.places.length > 0 && !filter.places.includes(item.place)) return false;
+  if (!matchesPlaces(item, filter.places)) return false;
 
   const query = filter.query?.trim().toLowerCase();
   if (query) {
@@ -16,16 +17,6 @@ export function matchesFilter(item: Matchable, filter: ItemFilter): boolean {
     if (!haystack.includes(query)) return false;
   }
   return true;
-}
-
-const RANGE_MS: Record<TimeRange, number> = {
-  today: 86_400_000,
-  week: 7 * 86_400_000,
-  month: 30 * 86_400_000,
-};
-
-export function withinRange(item: Item, range: TimeRange, now = Date.now()): boolean {
-  return now - new Date(item.foundAt).getTime() <= RANGE_MS[range];
 }
 
 /** Two filters are the same search (order of places doesn't matter). */
@@ -44,13 +35,13 @@ export function defaultSearchName(filter: ItemFilter): string {
   const query = filter.query?.trim();
   if (query) return query.charAt(0).toUpperCase() + query.slice(1);
   if (filter.category !== 'All') return filter.category;
-  if (filter.places.length) return `Anything in ${filter.places.join(', ')}`;
+  if (filter.places.length) return `Anything in ${filter.places.join('; ')}`;
   return 'Anything on campus';
 }
 
-/** "Library · 2nd floor" */
+/** "Main building, 210" */
 export function placeLabel(item: Pick<Item, 'place' | 'placeDetail'>): string {
-  return item.placeDetail ? `${item.place} · ${item.placeDetail}` : item.place;
+  return formatPlace(item.place, item.placeDetail);
 }
 
 /** Next Nº: highest existing number + 1, zero-padded to 4 digits. */

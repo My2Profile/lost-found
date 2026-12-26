@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { initialsOf } from '../../core/auth/auth.service';
 import { ChatStore } from '../../core/state/chat.store';
 import { ItemsStore } from '../../core/state/items.store';
+import { ConfirmService } from '../../core/ui/confirm.service';
+import { ToastService } from '../../core/ui/toast.service';
 import { TimeAgoPipe } from '../../shared/pipes/time.pipes';
 import { Avatar } from '../../shared/ui/avatar';
 
@@ -44,7 +46,10 @@ import { Avatar } from '../../shared/ui/avatar';
         </li>
       } @empty {
         <li class="empty">
-          @if (loaded()) {
+          @if (failed()) {
+            <span role="alert">Couldn't load your chats.</span>
+            <button type="button" class="btn btn--secondary" (click)="retry()">Try again</button>
+          } @else if (loaded()) {
             No chats yet. Open an item and tap “This is mine” to message the finder.
           } @else {
             Loading chats…
@@ -58,8 +63,11 @@ import { Avatar } from '../../shared/ui/avatar';
 export class ChatList {
   private readonly chat = inject(ChatStore);
   private readonly items = inject(ItemsStore);
+  private readonly toasts = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmService);
 
   protected readonly loaded = this.chat.loaded;
+  protected readonly failed = this.chat.listError;
 
   /** A "view model": everything the template needs, precomputed. */
   protected readonly rows = computed(() => {
@@ -67,7 +75,9 @@ export class ChatList {
       return {
         id: t.id,
         itemNo: t.itemNo || '…',
-        itemTitle: this.items.byNo(t.itemNo)?.title ?? 'Item',
+        itemTitle: this.items.isGone(t.itemId)
+          ? 'Deleted post'
+          : (this.items.byNo(t.itemNo)?.title ?? 'Item'),
         other: { name: t.otherName, initials: initialsOf(t.otherName) },
         last: t.messages.at(-1),
         unread: this.chat.isUnread(t),
@@ -75,12 +85,21 @@ export class ChatList {
     });
   });
 
+  protected retry(): void {
+    void this.chat.refresh();
+  }
+
   protected async deleteChat(id: string): Promise<void> {
-    if (!confirm('Delete this chat from your list? The other person will still see it.')) return;
+    const ok = await this.confirmDialog.ask({
+      title: 'Delete this chat?',
+      body: 'It disappears from your list. The other person will still see it.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     try {
       await this.chat.remove(id);
     } catch {
-      alert('Could not delete the chat. Please try again.');
+      this.toasts.error('Could not delete the chat. Please try again.');
     }
   }
 }

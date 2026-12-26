@@ -7,6 +7,7 @@ import { ApiMeResponse } from '../api/api.types';
 import { DbStore } from '../data/db.store';
 import { User } from '../models/models';
 import { MsalClient } from './msal-client';
+import { signInError } from './sign-in-error';
 
 export const UNIVERSITY_DOMAIN = '@kbtu.kz';
 const DEV_SESSION_KEY = 'lf.devUser';
@@ -73,11 +74,16 @@ export class AuthService {
     return value.endsWith(UNIVERSITY_DOMAIN) && value.length > UNIVERSITY_DOMAIN.length;
   }
 
-  /** Microsoft sign-in: leaves the app and comes back to `returnTo`. */
-  async signInWithMicrosoft(returnTo = '/', loginHint?: string): Promise<void> {
+  /**
+   * Microsoft sign-in. Normally leaves the app and comes back to `returnTo` (resolves to false);
+   * inside Teams it finishes here and resolves to true.
+   */
+  async signInWithMicrosoft(returnTo = '/', loginHint?: string): Promise<boolean> {
     if (!this.msal) throw new Error('Microsoft sign-in is off in this build');
     this.error.set('');
-    await this.msal.signIn(returnTo, loginHint);
+    if (!(await this.msal.signIn(returnTo, loginHint))) return false;
+    await this.loadMe();
+    return true;
   }
 
   /** Dev sign-in: any @kbtu.kz address. Resolves to null (and sets `error`) on failure. */
@@ -108,7 +114,12 @@ export class AuthService {
   /** Headers for an API request. Used by authInterceptor. */
   async authHeaders(): Promise<Record<string, string>> {
     if (this.msal) {
-      return { Authorization: `Bearer ${await this.msal.accessToken()}` };
+      try {
+        return { Authorization: `Bearer ${await this.msal.accessToken()}` };
+      } catch (error) {
+        // Never show MSAL's own text ("timed_out: ...") to people.
+        throw new ApiError(401, signInError(error));
+      }
     }
     return this.devEmail ? { [DEV_USER_HEADER]: this.devEmail } : {};
   }
@@ -189,7 +200,7 @@ function describe(error: unknown): string {
     if (error.status === 401) return 'Sign-in failed. Please try again.';
     return error.message;
   }
-  return error instanceof Error ? error.message : 'Sign-in failed.';
+  return signInError(error);
 }
 
 function readDevSession(): string | null {

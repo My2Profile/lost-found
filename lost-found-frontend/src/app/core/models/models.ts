@@ -18,15 +18,18 @@ export const CATEGORIES = [
 export type Category = (typeof CATEGORIES)[number];
 export type CategoryFilter = Category | 'All';
 
-export const PLACES = [
-  'Main building',
-  'Library',
-  'Canteen',
-  'Lab block',
-  'Sports hall',
-  'Dorms',
-] as const;
-export type Place = (typeof PLACES)[number];
+/** The buildings the API accepts (also served by GET /api/locations). */
+export const PLACES: readonly string[] = ['Main building', 'Dorm', 'New building'];
+
+/**
+ * A building ("Dorm"), or in filters and saved searches also a room in it ("Dorm, 305").
+ * Old records can still hold a building that no longer exists ("Library").
+ */
+export type Place = string;
+
+/** Same rule as the API: 210, 349A, 210-1. */
+export const ROOM_PATTERN = /^[0-9]{1,4}(?:[A-Za-zА-Яа-яЁё]|-[0-9]{1,3})?$/;
+export const ROOM_MAX_LENGTH = 10;
 
 export const HELD_OPTIONS = ['With finder', 'Security desk', 'Library desk'] as const;
 
@@ -64,9 +67,6 @@ export interface Item {
   /** When it was posted (ISO). */
   createdAt?: string;
   status: ItemStatus;
-  /** Set when the item is marked returned to someone. */
-  ownerId?: string;
-  returnedAt?: string;
 }
 
 /** BROWSER: a system notification as well as the in-app one. IN-APP: only the Alerts inbox. */
@@ -98,6 +98,8 @@ export interface AppNotification {
   browser?: boolean;
   /** Router link, e.g. "/item/0412". */
   link: string;
+  /** Set when the item can't be claimed any more. */
+  unavailable?: 'returned' | 'closed';
 }
 
 export interface ChatMessage {

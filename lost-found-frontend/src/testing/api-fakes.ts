@@ -29,7 +29,7 @@ export function apiItem(overrides: Partial<ApiFoundItem> = {}): ApiFoundItem {
     name: `Item ${seq}`,
     description: '',
     category: ApiItemCategory.Other,
-    cabinet: 'Library',
+    cabinet: 'Main building, 210',
     heldAt: 'With finder',
     status: ApiFoundItemStatus.Open,
     foundAt: new Date(Date.now() - seq * 60_000).toISOString(),
@@ -87,6 +87,13 @@ export const settle = () => new Promise((r) => setTimeout(r));
  */
 export function answerAlerts(): void {
   const http = TestBed.inject(HttpTestingController);
+  // Lookups the pages make on their own: buildings and per-building counts.
+  for (const req of http.match((r) => r.url === '/api/locations')) {
+    if (!req.cancelled) req.flush({ buildings: ['Main building', 'Dorm', 'New building'] });
+  }
+  for (const req of http.match((r) => r.params.get('pageSize') === '1')) {
+    if (!req.cancelled) req.flush({ items: [], totalCount: 0, page: 1, pageSize: 1 });
+  }
   for (const req of http.match((r) => r.url === '/api/alerts')) {
     req.flush({ searches: [], notifications: [], unreadCount: 0 });
   }

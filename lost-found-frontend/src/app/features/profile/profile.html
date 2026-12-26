@@ -9,7 +9,7 @@
       type="button"
       class="settings-btn"
       [attr.aria-expanded]="settingsOpen()"
-      (click)="settingsOpen.set(!settingsOpen())"
+      (click)="toggleSettings()"
     >
       Settings
     </button>
@@ -17,6 +17,40 @@
 
   @if (settingsOpen()) {
     <section class="settings" aria-label="Settings">
+      <p class="label">Browser notifications</p>
+      @switch (notifications.state()) {
+        @case ('granted') {
+          <p class="hint">
+            On. You get a pop-up for new matches while the site is open, even in a background tab.
+          </p>
+          <div class="actions">
+            <button type="button" class="btn btn--secondary" (click)="testNotification()">
+              Send test notification
+            </button>
+          </div>
+          @if (testResult()) {
+            <p class="hint" role="status">{{ testResult() }}</p>
+          }
+        }
+        @case ('default') {
+          <p class="hint">Get a pop-up when an item matching a saved search is posted.</p>
+          <div class="actions">
+            <button type="button" class="btn btn--secondary" (click)="enableNotifications()">
+              Turn on notifications
+            </button>
+          </div>
+        }
+        @case ('denied') {
+          <p class="hint">
+            Blocked. Allow notifications for this site in your browser's settings, then reload.
+          </p>
+        }
+        @default {
+          <p class="hint">
+            Not available here. Your matches are still listed under Saved searches.
+          </p>
+        }
+      }
       @if (auth.mode === 'dev') {
         <p class="label">Demo · switch user</p>
         <p class="hint">
@@ -48,33 +82,47 @@
     </section>
   }
 
+  @if (items.stats(); as stats) {
+    <dl class="stats">
+      <div>
+        <dt>Total posts</dt>
+        <dd>{{ stats.total }}</dd>
+      </div>
+      <div>
+        <dt>Active posts</dt>
+        <dd>{{ stats.open }}</dd>
+      </div>
+      <div>
+        <dt>Returned items</dt>
+        <dd>{{ stats.returned }}</dd>
+      </div>
+      <div>
+        <dt>Return rate</dt>
+        <dd>{{ stats.returnRate }}%</dd>
+      </div>
+    </dl>
+  }
+
   <nav class="tabs" role="tablist">
-    <button
-      type="button"
-      role="tab"
-      [attr.aria-selected]="tab() === 'posted'"
-      [class.active]="tab() === 'posted'"
-      (click)="tab.set('posted')"
-    >
-      Posted by me
-    </button>
-    <button
-      type="button"
-      role="tab"
-      [attr.aria-selected]="tab() === 'gotBack'"
-      [class.active]="tab() === 'gotBack'"
-      (click)="tab.set('gotBack')"
-    >
-      Got back
-    </button>
+    @for (t of tabs; track t.value) {
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="items.myFilter() === t.value"
+        [class.active]="items.myFilter() === t.value"
+        (click)="items.setMyFilter(t.value)"
+      >
+        {{ t.label }}
+      </button>
+    }
   </nav>
 
-  @if (tab() === 'posted' && items.myPostsLoading()) {
+  @if (items.myPostsLoading()) {
     <p class="loading">Loading your posts…</p>
   }
   <ul class="list" role="tabpanel">
-    @for (item of list(); track item.no) {
-      <li>
+    @for (item of items.myPosts(); track item.no) {
+      <li class="post">
         <a class="row" [routerLink]="['/item', item.no]">
           <app-photo class="thumb" [src]="item.photos[0]" />
           <div class="text">
@@ -88,15 +136,43 @@
             <span class="pill pill--new">Open</span>
           }
         </a>
+        <button
+          type="button"
+          class="delete"
+          [attr.aria-label]="'Delete post ' + item.title"
+          [disabled]="deleting() === item.no"
+          (click)="deletePost(item)"
+        >
+          Delete
+        </button>
       </li>
     } @empty {
-      <li class="empty">
-        @if (tab() === 'posted') {
-          You haven't posted anything yet. <a routerLink="/post">Post a found item</a>
-        } @else {
-          Nothing returned to you yet.
-        }
-      </li>
+      @if (items.myPostsError()) {
+        <li class="empty" role="alert">
+          {{ items.myPostsError() }}
+          <button type="button" class="btn btn--secondary" (click)="items.refresh()">
+            Try again
+          </button>
+        </li>
+      } @else if (!items.myPostsLoading()) {
+        <li class="empty">
+          @if (items.myFilter() === 'returned') {
+            No returned posts yet.
+          } @else {
+            You haven't posted anything yet. <a routerLink="/post">Post a found item</a>
+          }
+        </li>
+      }
     }
   </ul>
+  @if (items.myHasMore()) {
+    <button
+      type="button"
+      class="btn btn--secondary"
+      [disabled]="items.myPostsLoading()"
+      (click)="items.loadMoreMine()"
+    >
+      Load more
+    </button>
+  }
 }

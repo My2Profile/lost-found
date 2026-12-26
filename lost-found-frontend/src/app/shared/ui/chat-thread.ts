@@ -49,6 +49,7 @@ import { ChatMessage } from '../../core/models/models';
           class="input"
           name="text"
           autocomplete="off"
+          maxlength="4000"
           [placeholder]="placeholder()"
           [(ngModel)]="draft"
         />

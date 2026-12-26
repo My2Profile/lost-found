@@ -3,7 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DANIYAR, answerAlerts, apiItem, flushLists, signInAs } from '../../../testing/api-fakes';
+import {
+  DANIYAR,
+  answerAlerts,
+  apiItem,
+  flushLists,
+  nextRequest,
+  settle,
+  signInAs,
+} from '../../../testing/api-fakes';
 import { apiErrorInterceptor } from '../../core/api/api-error.interceptor';
 import { ApiItemCategory } from '../../core/api/api.types';
 import { authInterceptor } from '../../core/auth/auth.interceptor';
@@ -66,16 +74,49 @@ describe('Browse (US-03)', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
 
+    // the server does the filtering
+    const req = await nextRequest(
+      (r) => r.params.get('category') === '2' && r.params.get('pageSize') === '20',
+    );
+    expect(req.request.params.get('period')).toBe('Last7Days');
+    req.flush({ items: [olderPhone, newerCase], totalCount: 2, page: 1, pageSize: 20 });
+    await settle();
+    harness.detectChanges();
+
     const titles = [...harness.routeNativeElement!.querySelectorAll('app-tag-card .title')].map(
       (t) => t.textContent?.trim(),
     );
     expect(titles).toEqual(['AirPods case', 'Phone']);
   });
 
+  it('searches a saved place with a room, and offers more pages', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/?places=Main%20building,%20210');
+    TestBed.tick();
+    const first = await nextRequest((r) => r.params.get('room') === '210');
+    expect(first.request.params.get('building')).toBe('Main building');
+    const mine = await nextRequest((r) => r.params.get('mine') === 'true');
+    mine.flush({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    first.flush({ items: [apiItem()], totalCount: 21, page: 1, pageSize: 20 });
+    await settle();
+    harness.detectChanges();
+
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.load-more')!.click();
+    const again = await nextRequest((r) => r.params.get('page') === '1' && !!r.params.get('room'));
+    const second = await nextRequest((r) => r.params.get('page') === '2');
+    again.flush({ items: [apiItem({ number: 1 })], totalCount: 21, page: 1, pageSize: 20 });
+    second.flush({ items: [apiItem({ number: 2 })], totalCount: 21, page: 2, pageSize: 20 });
+    await settle();
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement!.querySelectorAll('app-tag-card')).toHaveLength(2);
+    expect(harness.routeNativeElement!.querySelector('.load-more')).toBeNull();
+  });
+
   it('shows the empty state when nothing matches', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/?cat=Bottles');
-    await flushLists([apiItem({ category: ApiItemCategory.Keys })]);
+    await flushLists([]);
     harness.detectChanges();
     expect(harness.routeNativeElement!.textContent).toContain('No matches yet');
   });

@@ -40,8 +40,8 @@ describe('items-api.mapper', () => {
       title: '  Keys  ',
       description: 'Red lanyard ',
       category: 'Books & notes',
-      place: 'Dorms',
-      placeDetail: 'Block B',
+      place: 'Dorm',
+      placeDetail: '305',
       held: 'Library desk',
       foundAt: '2026-09-30T10:00:00.000Z',
     });
@@ -50,15 +50,22 @@ describe('items-api.mapper', () => {
       name: 'Keys',
       description: 'Red lanyard',
       category: ApiItemCategory.BooksAndNotes,
-      cabinet: 'Dorms · Block B',
+      cabinet: 'Dorm, 305',
       heldAt: 'Library desk',
       foundAt: '2026-09-30T10:00:00.000Z',
     });
   });
 
-  it('keeps unknown cabinets as a detail', () => {
-    expect(splitCabinet('Room 304')).toEqual({ place: 'Main building', placeDetail: 'Room 304' });
-    expect(splitCabinet('library')).toEqual({ place: 'Library' });
+  it('reads both cabinet formats and never moves an unknown building', () => {
+    expect(splitCabinet('New building, 412')).toEqual({
+      place: 'New building',
+      placeDetail: '412',
+    });
+    expect(splitCabinet('Dorms · 305')).toEqual({ place: 'Dorm', placeDetail: '305' });
+    expect(splitCabinet('Library · 2nd floor')).toEqual({
+      place: 'Library',
+      placeDetail: '2nd floor',
+    });
   });
 
   it('formats the short Nº', () => {

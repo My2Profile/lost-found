@@ -1,0 +1,29 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.19",
+  "version": "1.0.0",
+  "id": "ba6fafcc-2bda-4b28-b19e-ea5242b382a0",
+  "developer": {
+    "name": "Lost & Found KBTU team",
+    "websiteUrl": "https://lostnfoundkbtu.cloud-ip.cc",
+    "privacyUrl": "https://lostnfoundkbtu.cloud-ip.cc",
+    "termsOfUseUrl": "https://lostnfoundkbtu.cloud-ip.cc"
+  },
+  "name": { "short": "Lost & Found KBTU", "full": "Lost & Found KBTU" },
+  "description": {
+    "short": "Campus lost-and-found for KBTU students.",
+    "full": "Post items you found on campus, search for what you lost, save searches and chat with the finder."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#2A2825",
+  "staticTabs": [
+    {
+      "entityId": "browse",
+      "name": "Lost & Found",
+      "contentUrl": "https://lostnfoundkbtu.cloud-ip.cc/",
+      "websiteUrl": "https://lostnfoundkbtu.cloud-ip.cc/",
+      "scopes": ["personal"]
+    }
+  ],
+  "validDomains": ["lostnfoundkbtu.cloud-ip.cc"]
+}

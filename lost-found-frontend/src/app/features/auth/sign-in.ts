@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService, UNIVERSITY_DOMAIN } from '../../core/auth/auth.service';
+import { signInError } from '../../core/auth/sign-in-error';
 import { Logo } from '../../shared/ui/logo';
 
 /**
@@ -17,6 +18,8 @@ import { Logo } from '../../shared/ui/logo';
   imports: [ReactiveFormsModule, Logo],
   templateUrl: './sign-in.html',
   styleUrl: './sign-in.scss',
+  // Coming back with the browser's Back button must not leave the button disabled.
+  host: { '(window:pageshow)': 'onPageShow($event)' },
 })
 export class SignIn {
   protected readonly auth = inject(AuthService);
@@ -43,6 +46,10 @@ export class SignIn {
     { login: 'd_kassym', name: 'Daniyar' },
   ];
 
+  protected onPageShow(event: PageTransitionEvent): void {
+    if (event.persisted) this.busy.set(false);
+  }
+
   protected error(): string {
     return this.localError() || this.auth.error();
   }
@@ -59,9 +66,11 @@ export class SignIn {
   protected async microsoft(): Promise<void> {
     this.busy.set(true);
     try {
-      await this.auth.signInWithMicrosoft(this.returnTo);
+      if (await this.auth.signInWithMicrosoft(this.returnTo)) {
+        await this.router.navigateByUrl(this.returnTo);
+      }
     } catch (error) {
-      this.localError.set(error instanceof Error ? error.message : 'Sign-in failed.');
+      this.localError.set(signInError(error));
       this.busy.set(false);
     }
   }

@@ -11,23 +11,35 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiError } from '../../core/api/api-error.interceptor';
 import { FORM_FIELD_FROM_API } from '../../core/api/items-api.mapper';
 import { AuthService } from '../../core/auth/auth.service';
-import { CATEGORIES, Category, HELD_OPTIONS, Item, PLACES, Place } from '../../core/models/models';
+import {
+  CATEGORIES,
+  Category,
+  HELD_OPTIONS,
+  Item,
+  Place,
+  ROOM_MAX_LENGTH,
+  ROOM_PATTERN,
+} from '../../core/models/models';
 import { AlertsStore } from '../../core/state/alerts.store';
 import { ItemsStore } from '../../core/state/items.store';
+import { LocationsStore } from '../../core/state/locations.store';
+import { ToastService } from '../../core/ui/toast.service';
 import { resizeImage, toLocalInputValue } from '../../core/util/image';
 import { Photo } from '../../shared/ui/photo';
 import { SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { TagCard } from '../../shared/ui/tag-card';
 
-const MAX_PHOTOS = 3;
+/** The API stores one photo per item, so the form must not accept more. */
+const MAX_PHOTOS = 1;
 
 /** Same limits as the backend's CreateFoundItemRequest ([StringLength]). */
-export const LIMITS = { title: 150, description: 1024, placeDetail: 60 } as const;
+export const LIMITS = { title: 150, description: 1024, room: ROOM_MAX_LENGTH } as const;
 
 /** Custom validator: a date-time in the future is invalid (the API rejects it too). */
 export function notInFuture(control: AbstractControl<string>): ValidationErrors | null {
   const value = control.value ? new Date(control.value).getTime() : NaN;
-  return value > Date.now() ? { future: true } : null;
+  // The API allows the device clock to be 2 minutes off.
+  return value > Date.now() + 2 * 60_000 ? { future: true } : null;
 }
 
 /**
@@ -52,7 +64,8 @@ export class PostItem {
   private readonly auth = inject(AuthService);
 
   protected readonly categories = CATEGORIES;
-  protected readonly places = PLACES;
+  protected readonly places = inject(LocationsStore).buildings;
+  private readonly toasts = inject(ToastService);
   protected readonly limits = LIMITS;
   protected readonly heldOptions: readonly SegmentOption<string>[] = HELD_OPTIONS.map((h) => ({
     value: h,
@@ -60,11 +73,18 @@ export class PostItem {
   }));
 
   protected readonly form = this.fb.group({
-    title: ['', [Validators.required, Validators.maxLength(LIMITS.title)]],
+    title: [
+      '',
+      // Spaces only is empty: the API trims the name.
+      [Validators.required, Validators.pattern(/\S/), Validators.maxLength(LIMITS.title)],
+    ],
     category: ['' as Category | '', Validators.required],
     foundAt: [toLocalInputValue(new Date()), [Validators.required, notInFuture]],
     place: ['' as Place | '', Validators.required],
-    placeDetail: ['', Validators.maxLength(LIMITS.placeDetail)],
+    placeDetail: [
+      '',
+      [Validators.required, Validators.maxLength(LIMITS.room), Validators.pattern(ROOM_PATTERN)],
+    ],
     description: ['', Validators.maxLength(LIMITS.description)],
     held: ['With finder'],
   });
@@ -106,7 +126,8 @@ export class PostItem {
 
   private readonly countMatches = effect((onCleanup) => {
     const v = this.value();
-    if (!v.category || !v.place) {
+    // Only ask once the category, building and room are all valid.
+    if (!v.category || !v.place || !ROOM_PATTERN.test(v.placeDetail?.trim() ?? '')) {
       this.matchCount.set(0);
       return;
     }
@@ -129,15 +150,21 @@ export class PostItem {
   protected async addPhotos(input: HTMLInputElement): Promise<void> {
     const files = Array.from(input.files ?? []).slice(0, MAX_PHOTOS - this.photos().length);
     input.value = '';
-    const urls = await Promise.all(files.map((f) => resizeImage(f)));
-    this.photos.update((current) => [...current, ...urls].slice(0, MAX_PHOTOS));
+    this.formError.set('');
+    try {
+      const urls = await Promise.all(files.map((f) => resizeImage(f)));
+      this.photos.update((current) => [...current, ...urls].slice(0, MAX_PHOTOS));
+    } catch {
+      // e.g. a HEIC file in a browser that can't decode it
+      this.formError.set("Couldn't read that photo. Use a JPEG or PNG.");
+    }
   }
 
   protected removePhoto(index: number): void {
     this.photos.update((current) => current.filter((_, i) => i !== index));
   }
 
-  protected showError(name: 'title' | 'category' | 'foundAt' | 'place'): boolean {
+  protected showError(name: 'title' | 'category' | 'foundAt' | 'place' | 'placeDetail'): boolean {
     const control = this.form.controls[name];
     return control.invalid && (control.touched || this.submitted());
   }
@@ -158,7 +185,7 @@ export class PostItem {
     const v = this.form.getRawValue();
     this.posting.set(true);
     try {
-      const item = await this.itemsStore.post({
+      const { item, photoFailed } = await this.itemsStore.post({
         title: v.title.trim(),
         category: v.category as Category,
         place: v.place as Place,
@@ -168,6 +195,9 @@ export class PostItem {
         description: v.description.trim(),
         photos: this.photos(),
       });
+      if (photoFailed) {
+        this.toasts.error('Your post was published, but the photo could not be uploaded.');
+      }
       // The item is saved. If the page can't open (e.g. the site was just updated
       // and old files are gone), load it fresh instead of showing "could not post".
       const opened = await this.router.navigate(['/item', item.no]).catch(() => false);

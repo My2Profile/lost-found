@@ -314,3 +314,17 @@
     display: none;
   }
 }
+
+.hint {
+  margin: 0 0 12px;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.m-error {
+  display: none;
+
+  @include mobile {
+    display: block;
+  }
+}

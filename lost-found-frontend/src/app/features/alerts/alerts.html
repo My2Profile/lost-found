@@ -4,11 +4,16 @@
     <a class="btn btn--secondary" routerLink="/">+ New search</a>
   </header>
 
+  <p class="hint">Get notified when someone posts a new item matching your search.</p>
+
   <!-- Mobile tabs (M6) -->
   <app-segmented class="boxed m-tabs" [options]="tabs()" [(value)]="tab" />
 
   @if (store.error()) {
-    <p class="empty" role="alert">{{ store.error() }}</p>
+    <p class="empty" role="alert">
+      {{ store.error() }}
+      <button type="button" class="link" (click)="store.refresh()">Try again</button>
+    </p>
   }
 
   <div class="table" role="table" aria-label="Saved searches">
@@ -28,6 +33,9 @@
         <span role="cell" class="tags">
           @for (t of tags(s); track t) {
             <span class="tag">{{ t }}</span>
+          }
+          @if (isRetired(s)) {
+            <span class="tag">Building no longer exists</span>
           }
         </span>
         <span role="cell">
@@ -69,10 +77,14 @@
         </span>
       </div>
     } @empty {
-      <p class="empty">
-        No saved searches. Filter on <a routerLink="/">Browse</a> and press “Save search & notify
-        me”.
-      </p>
+      @if (store.loaded()) {
+        <p class="empty">
+          No saved searches. Filter on <a routerLink="/">Browse</a> and press “Save search & notify
+          me”.
+        </p>
+      } @else if (!store.error()) {
+        <p class="empty">Loading your saved searches…</p>
+      }
     }
   </div>
 </section>
@@ -88,6 +100,14 @@
     }
   </header>
 
+  <!-- Mobile opens on this tab: a load failure must be visible here too -->
+  @if (store.error()) {
+    <p class="empty m-error" role="alert">
+      {{ store.error() }}
+      <button type="button" class="link" (click)="store.refresh()">Try again</button>
+    </p>
+  }
+
   <ul class="notif-list">
     @for (n of store.notifications(); track n.id) {
       <li>
@@ -96,12 +116,26 @@
           <span class="notif-text">
             <span class="notif-title">{{ n.title }}</span>
             <span class="notif-sub">{{ n.sub }}</span>
+            @if (n.unavailable) {
+              <span class="notif-sub">{{
+                n.unavailable === 'returned'
+                  ? 'This item has already been returned.'
+                  : 'This post is no longer active.'
+              }}</span>
+            }
           </span>
           <span class="mono">{{ n.createdAt | timeAgo }}</span>
         </button>
       </li>
     } @empty {
-      <li class="empty">Nothing yet.</li>
+      @if (store.loaded()) {
+        <li class="empty">Nothing yet.</li>
+      }
     }
   </ul>
+  @if (store.hasMore()) {
+    <button type="button" class="link" [disabled]="store.loadingMore()" (click)="store.loadMore()">
+      {{ store.loadingMore() ? 'Loading…' : 'Load more' }}
+    </button>
+  }
 </aside>

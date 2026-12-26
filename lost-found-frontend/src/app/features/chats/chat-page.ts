@@ -4,6 +4,9 @@ import { AuthService, initialsOf } from '../../core/auth/auth.service';
 import { AlertsStore } from '../../core/state/alerts.store';
 import { ChatStore } from '../../core/state/chat.store';
 import { ItemsStore } from '../../core/state/items.store';
+import { ConfirmService } from '../../core/ui/confirm.service';
+import { ToastService } from '../../core/ui/toast.service';
+import { chatClosedReason } from '../../core/util/chat-closed';
 import { Avatar } from '../../shared/ui/avatar';
 import { ChatThread } from '../../shared/ui/chat-thread';
 
@@ -18,9 +21,13 @@ import { ChatThread } from '../../shared/ui/chat-thread';
         <app-avatar [initials]="other()?.initials ?? '?'" tone="amber" [size]="32" />
         <div class="who">
           <p class="name">{{ other()?.name ?? 'Someone' }}</p>
-          <a class="about" [routerLink]="['/item', thread.itemNo]">
-            {{ item()?.title ?? 'Item' }} · Nº {{ thread.itemNo || '…' }}
-          </a>
+          @if (deleted()) {
+            <span class="about">Deleted post</span>
+          } @else {
+            <a class="about" [routerLink]="['/item', thread.itemNo]">
+              {{ item()?.title ?? 'Item' }} · Nº {{ thread.itemNo || '…' }}
+            </a>
+          }
         </div>
         <button
           type="button"
@@ -37,10 +44,8 @@ import { ChatThread } from '../../shared/ui/chat-thread';
           class="thread"
           [messages]="thread.messages"
           [meId]="me.id"
-          [canWrite]="item()?.status === 'open'"
-          [closedText]="
-            item()?.status === 'returned' ? 'This item was returned. The chat is closed.' : null
-          "
+          [canWrite]="item()?.status === 'open' && !closedReason()"
+          [closedText]="closedReason()"
           [placeholder]="'Write to ' + (other()?.name ?? 'them') + '…'"
           emptyText="Say hi, and describe something only the owner would know."
           [actionLabel]="canMarkReturned() ? 'Mark as returned' : null"
@@ -62,6 +67,8 @@ export class ChatPage {
   private readonly alerts = inject(AlertsStore);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly toasts = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmService);
 
   /** Route param :id */
   readonly id = input.required<string>();
@@ -72,6 +79,13 @@ export class ChatPage {
     const thread = this.thread();
     return thread ? this.itemsStore.byNo(thread.itemNo) : undefined;
   });
+  protected readonly deleted = computed(() => {
+    const itemId = this.thread()?.itemId;
+    return !!itemId && this.itemsStore.isGone(itemId);
+  });
+  protected readonly closedReason = computed(() =>
+    chatClosedReason(this.item(), this.deleted(), this.thread()?.closed),
+  );
   protected readonly other = computed(() => {
     const thread = this.thread();
     return thread ? { name: thread.otherName, initials: initialsOf(thread.otherName) } : undefined;
@@ -113,25 +127,35 @@ export class ChatPage {
 
   protected async markReturned(): Promise<void> {
     const item = this.item();
-    if (item && confirm(`Mark “${item.title}” as returned to ${this.other()?.name ?? 'them'}?`)) {
-      try {
-        await this.itemsStore.markReturned(item.no);
-      } catch (error) {
-        alert(error instanceof Error ? error.message : 'Could not mark it as returned.');
-      }
+    if (!item) return;
+    const ok = await this.confirmDialog.ask({
+      title: 'Mark as returned?',
+      body: `“${item.title}” will be closed.`,
+      confirmLabel: 'Mark returned',
+    });
+    if (!ok) return;
+    try {
+      await this.itemsStore.markReturned(item.no);
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : 'Could not mark it as returned.');
     }
   }
 
   protected readonly deleting = signal(false);
 
   protected async deleteChat(id: string): Promise<void> {
-    if (!confirm('Delete this chat from your list? The other person will still see it.')) return;
+    const ok = await this.confirmDialog.ask({
+      title: 'Delete this chat?',
+      body: 'It disappears from your list. The other person will still see it.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     this.deleting.set(true);
     try {
       await this.chat.remove(id);
       await this.router.navigate(['/chats']);
     } catch {
-      alert('Could not delete the chat. Please try again.');
+      this.toasts.error('Could not delete the chat. Please try again.');
     } finally {
       this.deleting.set(false);
     }

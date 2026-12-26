@@ -5,6 +5,8 @@ import { AlertsStore } from '../../core/state/alerts.store';
 import { TimeAgoPipe } from '../../shared/pipes/time.pipes';
 import { SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { Toggle } from '../../shared/ui/toggle';
+import { ToastService } from '../../core/ui/toast.service';
+import { readPlacesParam } from '../../core/util/locations';
 
 type Tab = 'notifications' | 'searches';
 
@@ -17,6 +19,7 @@ type Tab = 'notifications' | 'searches';
 })
 export class Alerts {
   private readonly router = inject(Router);
+  private readonly toasts = inject(ToastService);
   protected readonly store = inject(AlertsStore);
 
   protected readonly channels: { value: NotifyChannel; label: string }[] = [
@@ -43,13 +46,26 @@ export class Alerts {
     if (channel) this.store.setChannel(search.id, channel.value);
   }
 
+  /** Saved before the building list changed: none of its places exist any more. */
+  protected isRetired(search: SavedSearch): boolean {
+    return search.places.length > 0 && readPlacesParam(search.places).length === 0;
+  }
+
   /** Open the search on Browse, and count its matches as seen. */
   protected openSearch(search: SavedSearch): void {
+    // Opening it would show the whole campus, which is not what was saved.
+    if (this.isRetired(search)) {
+      this.toasts.error(
+        'This search uses a building that no longer exists. Delete it and save a new one.',
+      );
+      return;
+    }
     this.store.clearMatches(search.id);
     this.router.navigate(['/'], {
       queryParams: {
         cat: search.category === 'All' ? null : search.category,
-        places: search.places.length ? search.places.join(',') : null,
+        // One parameter per place: "Dorm, 305" has a comma of its own.
+        places: search.places.length ? search.places : null,
         q: search.query || null,
         range: 'month',
       },

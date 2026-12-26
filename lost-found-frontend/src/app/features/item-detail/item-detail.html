@@ -74,12 +74,34 @@
           <app-avatar [initials]="finder.initials" [tone]="isFinder() ? 'green' : 'amber'" />
           <div>
             <p class="finder-name">{{ isFinder() ? 'You found this' : finder.name }}</p>
-            @if (finder.returnedCount) {
-              <p class="muted">Returned {{ finder.returnedCount }} items before</p>
-            } @else {
-              <p class="muted">KBTU student</p>
-            }
+            <p class="muted">KBTU student</p>
           </div>
+        </section>
+      }
+
+      @if (isFinder()) {
+        <section class="section owner-actions">
+          @if (isOpen() && !item.photos.length) {
+            <label class="btn btn--secondary">
+              {{ uploading() ? 'Uploading…' : 'Add photo' }}
+              <input
+                #photo
+                type="file"
+                accept="image/*"
+                class="visually-hidden"
+                [disabled]="uploading()"
+                (change)="addPhoto(photo)"
+              />
+            </label>
+          }
+          <button
+            type="button"
+            class="btn btn--secondary"
+            [disabled]="deleting()"
+            (click)="deletePost()"
+          >
+            {{ deleting() ? 'Deleting…' : 'Delete post' }}
+          </button>
         </section>
       }
 
@@ -108,7 +130,7 @@
           class="chat"
           [messages]="thread()?.messages ?? []"
           [meId]="me.id"
-          [canWrite]="isOpen() && (!isFinder() || !!thread())"
+          [canWrite]="isOpen() && !closedText() && (!isFinder() || !!thread())"
           [closedText]="closedText()"
           [placeholder]="'Write to ' + (otherPerson()?.name ?? 'the finder') + '…'"
           [emptyText]="
@@ -129,7 +151,12 @@
     @if (!isOpen()) {
       <button type="button" class="btn btn--secondary btn--block" disabled>Returned</button>
     } @else if (isFinder()) {
-      <button type="button" class="btn btn--secondary btn--block" (click)="markReturned()">
+      <button
+        type="button"
+        class="btn btn--secondary btn--block"
+        [disabled]="returning()"
+        (click)="markReturned()"
+      >
         Mark as returned
       </button>
     } @else {
@@ -150,8 +177,13 @@
 } @else {
   <div class="missing">
     <p class="missing-title">
-      {{ loadState() === 'error' ? "Couldn't load Nº " + no() : 'Nº ' + no() + " doesn't exist" }}
+      {{ loadState() === 'error' ? "Couldn't load Nº " + no() : 'Nº ' + no() + " isn't available" }}
     </p>
+    @if (loadState() === 'error') {
+      <button type="button" class="btn btn--secondary" (click)="loadItem()">Try again</button>
+    } @else {
+      <p>It may have been deleted.</p>
+    }
     <a class="btn btn--secondary" routerLink="/">← Back to Browse</a>
   </div>
 }
