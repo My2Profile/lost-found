@@ -1,10 +1,12 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { AlertsApiService } from '../api/alerts-api.service';
+import { ApiError } from '../api/api-error.interceptor';
 import { categoryToApi, joinCabinet } from '../api/items-api.mapper';
 import { AuthService } from '../auth/auth.service';
 import { BrowserNotifications } from '../notifications/browser-notifications';
 import { AppNotification, ItemFilter, NotifyChannel, SavedSearch } from '../models/models';
+import { ToastService } from '../ui/toast.service';
 import { Matchable, defaultSearchName, newId, sameFilter, searchToFilter } from '../util/matching';
 
 /** New notifications are picked up this often (and when the tab is shown again). */
@@ -25,6 +27,7 @@ export class AlertsStore {
   private readonly api = inject(AlertsApiService);
   private readonly auth = inject(AuthService);
   private readonly browserNotifications = inject(BrowserNotifications);
+  private readonly toasts = inject(ToastService);
   private readonly me = computed(() => this.auth.currentUser()?.id);
 
   private readonly searchList = signal<SavedSearch[]>([]);
@@ -257,7 +260,11 @@ export class AlertsStore {
       .then(
         () => this.error.set(null),
         (error: unknown) => {
-          this.error.set(error instanceof Error ? error.message : 'Could not save the change.');
+          // The reload below puts the server's list back and clears `error`, so the reason
+          // goes into a message that stays: otherwise a rejected search just vanishes.
+          const text = writeError(error);
+          this.error.set(text);
+          if (!(error instanceof ApiError && error.status === 429)) this.toasts.error(text);
           this.reloadWanted = true;
         },
       )
@@ -343,6 +350,12 @@ export class AlertsStore {
     this.cancelRetry();
     this.error.set(null);
   }
+}
+
+function writeError(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Could not save the change.';
+  const detail = Object.values(error.fieldErrors)[0]?.[0] ?? error.message;
+  return `Could not save the change. ${detail}`;
 }
 
 function isGuid(value: string): boolean {

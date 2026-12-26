@@ -8,6 +8,7 @@ import { apiErrorInterceptor } from '../api/api-error.interceptor';
 import { ApiItemCategory } from '../api/api.types';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { AuthService } from '../auth/auth.service';
+import { ToastService } from '../ui/toast.service';
 import { AlertsStore } from './alerts.store';
 
 // AlertsStore against a faked /api/alerts: searches and notifications come from the server,
@@ -175,6 +176,24 @@ describe('AlertsStore', () => {
     await settle();
 
     expect(alerts.searches().map((s) => s.id)).toEqual(['s1']);
+  });
+
+  it('says why a rejected search disappeared, also after the list reloads', async () => {
+    await flushAlerts(snapshot({ searches: [], notifications: [], unreadCount: 0 }));
+    alerts.toggleSaved({ category: 'All', places: ['Library'] });
+    const put = await nextRequest((r) => r.method === 'PUT');
+    put.flush(
+      { errors: { Places: ['Select a valid building or building and room.'] } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await flushAlerts(snapshot({ searches: [], notifications: [], unreadCount: 0 }));
+
+    expect(alerts.searches()).toEqual([]);
+    expect(
+      TestBed.inject(ToastService)
+        .toasts()
+        .map((t) => t.text),
+    ).toEqual(['Could not save the change. Select a valid building or building and room.']);
   });
 
   it('keeps saved searches after signing out and back in', async () => {
