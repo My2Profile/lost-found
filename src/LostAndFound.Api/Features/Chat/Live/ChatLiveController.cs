@@ -4,6 +4,8 @@ using LostAndFound.Api.Features.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Web.Resource;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LostAndFound.Api.Features.Chat.Live;
 
@@ -15,6 +17,7 @@ public sealed class ChatLiveController(
     ChatEvents events) : ControllerBase
 {
     [HttpPost("ws-ticket")]
+    [EnableRateLimiting(RateLimitPolicies.WebSocketTicket)]
     [Authorize]
     [RequiredScope("access_as_user")]
     public async Task<IActionResult> IssueTicket(

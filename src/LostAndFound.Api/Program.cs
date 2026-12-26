@@ -5,6 +5,8 @@ using LostAndFound.Api.Infrastructure.Persistence;
 using LostAndFound.Api.Infrastructure.Storage;
 using LostAndFound.Api.Features.Chat;
 using LostAndFound.Api.Features.Chat.Live;
+using LostAndFound.Api.Infrastructure.HealthChecks;
+using LostAndFound.Api.Infrastructure.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -15,13 +17,11 @@ using MongoDB.Driver;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
-builder.Services.AddHealthChecks();
+// builder.Services.AddHealthChecks();
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton(TimeProvider.System);
 
-// ---- Authentication (US-01) ----
-// "Entra" (default): Microsoft Entra ID bearer tokens with the access_as_user scope.
-// "Dev": X-Dev-User header, for running the app locally without a tenant. Development only.
+
 var authMode = builder.Configuration["Auth:Mode"] ?? "Entra";
 var useDevAuth = string.Equals(authMode, "Dev", StringComparison.OrdinalIgnoreCase);
 
@@ -35,7 +35,6 @@ if (useDevAuth)
     builder.Services
         .AddAuthentication(DevAuthenticationHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, DevAuthenticationHandler>(DevAuthenticationHandler.SchemeName, null);
-    // [RequiredScope] still works: the dev handler issues the scp claim.
     builder.Services.AddRequiredScopeAuthorization();
 }
 else
@@ -81,14 +80,15 @@ builder.Services.AddScoped<ChatMessageService>();
 builder.Services.AddSingleton<ChatEvents>();
 builder.Services.AddSingleton<ChatTickets>();
 
+builder.Services.AddApplicationRateLimiting();
+builder.Services.AddApplicationHealthChecks();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 
-    // Local runs: create/upgrade the Postgres schema on start, so `dotnet run` is enough.
-    // Production applies migrations.sql from the Docker image instead.
     if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     {
         using var scope = app.Services.CreateScope();
@@ -100,6 +100,8 @@ await ChatIndexes.EnsureCreatedAsync(app.Services.GetRequiredService<ChatDbConte
 
 app.UseHttpsRedirection();
 
+app.UseRouting();
+
 app.UseWebSockets(new WebSocketOptions
 {
     KeepAliveInterval = TimeSpan.FromSeconds(30)
@@ -107,10 +109,9 @@ app.UseWebSockets(new WebSocketOptions
 
 app.UseAuthentication();
 app.UseAuthorization();
-
+app.UseRateLimiter();
 app.MapControllers();
-app.MapHealthChecks("/health");
+app.MapApplicationHealthChecks();
 app.Run();
 
-/// <summary>Visible to integration tests (WebApplicationFactory).</summary>
 public partial class Program;

@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using LostAndFound.Api.Infrastructure.Persistence;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +22,7 @@ public sealed class UploadFoundItemPhotoController(
     private const long MaxPhotoSize = 5 * 1024 * 1024;
 
     [HttpPost("{id:guid}/photo")]
+    [EnableRateLimiting(RateLimitPolicies.UploadPhoto)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> Upload(

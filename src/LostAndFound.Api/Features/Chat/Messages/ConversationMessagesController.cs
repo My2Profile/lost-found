@@ -6,6 +6,8 @@ using Microsoft.Identity.Web.Resource;
 using LostAndFound.Api.Features.Chat;
 using LostAndFound.Api.Features.Items;
 using LostAndFound.Api.Infrastructure.Persistence;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace LostAndFound.Api.Features.Chat.Messages;
@@ -17,6 +19,7 @@ namespace LostAndFound.Api.Features.Chat.Messages;
 public sealed class ConversationMessagesController(ChatMessageService messages, ChatEvents events, AppDbContext db, ChatDbContext chatDb) : ControllerBase
 {
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.CreateConversation)]
     public async Task<IActionResult> Send(Guid conversationId, [FromBody] SendChatMessageRequest request, CancellationToken cancellationToken)
     {
         if(User.GetUserId() is not {} userId){

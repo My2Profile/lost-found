@@ -1,6 +1,8 @@
 using LostAndFound.Api.Features.Alerts;
 using LostAndFound.Api.Features.Identity;
 using LostAndFound.Api.Infrastructure.Persistence;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Web.Resource;
@@ -19,6 +21,7 @@ public sealed class CreateFoundItemController(
         TimeSpan.FromMinutes(2);
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.CreateItem)]
     [ProducesResponseType<FoundItemDto>(
         StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(

@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Identity.Web.Resource;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LostAndFound.Api.Features.Alerts;
 
@@ -16,6 +18,7 @@ namespace LostAndFound.Api.Features.Alerts;
 public sealed class AlertsController(AppDbContext db) : ControllerBase
 {
     [HttpPut("searches/{id}")]
+    [EnableRateLimiting(RateLimitPolicies.SaveSearch)]
     public async Task<IActionResult> Save(
         [RegularExpression("^[a-zA-Z0-9_-]{1,64}$")]
         string id,
@@ -111,6 +114,7 @@ public sealed class AlertsController(AppDbContext db) : ControllerBase
     }
 
     [HttpPost("match-count")]
+    [EnableRateLimiting(RateLimitPolicies.SaveSearch)]
     public async Task<IActionResult> MatchCount(
         MatchCountRequest request,
         CancellationToken cancellationToken)

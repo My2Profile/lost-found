@@ -2,6 +2,8 @@ using LostAndFound.Api.Features.Chat;
 using LostAndFound.Api.Features.Items;
 using LostAndFound.Api.Infrastructure.Persistence;
 using LostAndFound.Api.Features.Identity;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +21,7 @@ public sealed class CreateConversationController(
     ChatDbContext chatDb) : ControllerBase
 {
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.CreateConversation)]
     public async Task<IActionResult> Create(
         [FromBody] CreateConversationRequest request,
         CancellationToken cancellationToken)

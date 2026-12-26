@@ -1,5 +1,7 @@
 using LostAndFound.Api.Features.Identity;
 using LostAndFound.Api.Infrastructure.Persistence;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Web.Resource;
@@ -7,10 +9,7 @@ using MongoDB.Driver;
 
 namespace LostAndFound.Api.Features.Chat.Delete;
 
-/// <summary>
-/// DELETE /api/conversations/{id}: removes the chat from the caller's list.
-/// The other person keeps it. When both have deleted it, the chat and its messages are removed.
-/// </summary>
+
 [ApiController]
 [Route("api/conversations")]
 [Authorize]
@@ -18,6 +17,7 @@ namespace LostAndFound.Api.Features.Chat.Delete;
 public sealed class DeleteConversationController(ChatDbContext db) : ControllerBase
 {
     [HttpDelete("{conversationId:guid}")]
+    [EnableRateLimiting(RateLimitPolicies.DeleteItem)]
     public async Task<IActionResult> Delete(Guid conversationId, CancellationToken cancellationToken)
     {
         if (User.GetUserId() is not { } userId)

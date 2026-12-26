@@ -1,5 +1,7 @@
 using LostAndFound.Api.Features.Identity;
 using LostAndFound.Api.Infrastructure.Persistence;
+using LostAndFound.Api.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +17,7 @@ public sealed class MarkReturnedController(
     AppDbContext db) : ControllerBase
 {
     [HttpPatch("{id:guid}/returned")]
+    [EnableRateLimiting(RateLimitPolicies.MarkReturned)]
     public async Task<IActionResult> MarkReturned(
         Guid id,
         CancellationToken cancellationToken)
