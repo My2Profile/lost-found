@@ -1,4 +1,5 @@
-import { Category, Item, ItemStatus, PLACES, Place } from '../models/models';
+import { Category, Item, ItemStatus } from '../models/models';
+import { formatPlace, splitPlace } from '../util/locations';
 import {
   ApiCreateFoundItemRequest,
   ApiFoundItem,
@@ -44,18 +45,16 @@ export function statusFromApi(value: ApiFoundItemStatus): ItemStatus {
 }
 
 /**
- * The backend stores one free-text `cabinet` ("Library · 2nd floor").
- * The design has a place from a fixed list plus an optional detail.
+ * The backend stores one `cabinet` string ("Main building, 210"; older posts "Library · 2nd floor").
+ * An unknown building is shown as written, never moved to another one.
  */
-export function splitCabinet(cabinet: string): { place: Place; placeDetail?: string } {
-  const [head, ...rest] = cabinet.split('·').map((s) => s.trim());
-  const known = PLACES.find((p) => p.toLowerCase() === head.toLowerCase());
-  if (!known) return { place: 'Main building', placeDetail: cabinet.trim() };
-  return rest.length ? { place: known, placeDetail: rest.join(' · ') } : { place: known };
+export function splitCabinet(cabinet: string): { place: string; placeDetail?: string } {
+  const { building, room } = splitPlace(cabinet);
+  return room ? { place: building, placeDetail: room } : { place: building };
 }
 
-export function joinCabinet(place: Place, placeDetail?: string): string {
-  return placeDetail?.trim() ? `${place} · ${placeDetail.trim()}` : place;
+export function joinCabinet(place: string, placeDetail?: string): string {
+  return formatPlace(place, placeDetail);
 }
 
 /** 413 -> "0413" */

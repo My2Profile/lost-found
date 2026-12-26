@@ -20,14 +20,10 @@
 
   <h2 class="label">Where on campus</h2>
   <ul class="list">
-    @for (p of allPlaces; track p) {
+    @for (p of allPlaces(); track p) {
       <li>
         <label class="row check">
-          <input
-            type="checkbox"
-            [checked]="selectedPlaces().includes(p)"
-            (change)="togglePlace(p)"
-          />
+          <input type="checkbox" [checked]="checkedBuildings().has(p)" (change)="togglePlace(p)" />
           <span class="box" aria-hidden="true"></span>
           <span class="name">{{ p }}</span>
           <span class="count">{{ placeCounts().get(p) ?? 0 }}</span>
@@ -35,6 +31,21 @@
       </li>
     }
   </ul>
+  <label class="room">
+    <span class="visually-hidden">Room number</span>
+    <input
+      #roomBox
+      class="input"
+      placeholder="Room, e.g. 210"
+      autocomplete="off"
+      [attr.maxlength]="roomMaxLength"
+      [value]="roomValue()"
+      (input)="setRoom(roomBox.value)"
+    />
+  </label>
+  @if (roomInvalid()) {
+    <span class="field__error">Enter a valid room number.</span>
+  }
 </aside>
 
 <section class="main">
@@ -74,6 +85,32 @@
     }
   </div>
 
+  <!-- Mobile: building and room (the sidebar is hidden) -->
+  <div class="chips" role="group" aria-label="Building">
+    @for (p of allPlaces(); track p) {
+      <button
+        type="button"
+        class="chip"
+        [class.active]="checkedBuildings().has(p)"
+        [attr.aria-pressed]="checkedBuildings().has(p)"
+        (click)="togglePlace(p)"
+      >
+        {{ p }}
+      </button>
+    }
+  </div>
+  <label class="m-search">
+    <span class="visually-hidden">Room number</span>
+    <input
+      #mRoom
+      placeholder="Room number"
+      autocomplete="off"
+      [attr.maxlength]="roomMaxLength"
+      [value]="roomValue()"
+      (input)="setRoom(mRoom.value)"
+    />
+  </label>
+
   <div class="m-notify">
     <span>Notify me about new matches</span>
     <button
@@ -108,6 +145,8 @@
     </button>
   </div>
 
+  <p class="hint">Get notified when someone posts a new item matching your search.</p>
+
   @if (alerts.error()) {
     <p class="empty" role="alert">{{ alerts.error() }}</p>
   }
@@ -132,6 +171,16 @@
         </li>
       }
     </ul>
+    @if (store.hasMore()) {
+      <button
+        type="button"
+        class="btn btn--secondary load-more"
+        [disabled]="store.loadingMore()"
+        (click)="store.loadMore()"
+      >
+        {{ store.loadingMore() ? 'Loading…' : 'Load more' }}
+      </button>
+    }
   } @else {
     <div class="empty">
       <p class="empty-title">No matches yet</p>

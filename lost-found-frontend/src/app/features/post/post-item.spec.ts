@@ -65,8 +65,8 @@ describe('Post a found item (US-02)', () => {
   const fillValid = () => {
     set('#title', 'AirPods Pro case');
     set('#category', 'Electronics');
-    set('#place', 'Library');
-    set('[aria-label="Place detail"]', '2nd floor');
+    set('#place', 'Main building');
+    set('[aria-label="Room number"]', '210');
   };
 
   // Scenario 1: Given I am signed in, When I fill the form and press "Post item",
@@ -80,7 +80,7 @@ describe('Post a found item (US-02)', () => {
     expect(req.request.body).toMatchObject({
       name: 'AirPods Pro case',
       category: ApiItemCategory.Electronics,
-      cabinet: 'Library · 2nd floor',
+      cabinet: 'Main building, 210',
     });
     req.flush(apiItem({ number: 413, name: 'AirPods Pro case' }), {
       status: 201,
@@ -99,6 +99,17 @@ describe('Post a found item (US-02)', () => {
     set('#title', '');
     expect(postButton().disabled).toBe(true);
     expect(el.textContent).toContain('Say what you found.');
+  });
+
+  it('needs a real room number', () => {
+    for (const room of ['', 'Library', '12345']) {
+      fillValid();
+      set('[aria-label="Room number"]', room);
+      expect(postButton().disabled).toBe(true);
+    }
+    expect(el.textContent).toContain('Enter a valid room number.');
+    set('[aria-label="Room number"]', '349А'); // Cyrillic letter, as the API allows
+    expect(postButton().disabled).toBe(false);
   });
 
   it('keeps "Post item" disabled for a time in the future', () => {

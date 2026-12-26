@@ -102,21 +102,25 @@
         <label class="field__label" for="place">Where you found it</label>
         <div class="row-place">
           <select id="place" class="input" formControlName="place">
-            <option value="" disabled>Choose a place…</option>
-            @for (p of places; track p) {
+            <option value="" disabled>Choose a building…</option>
+            @for (p of places(); track p) {
               <option [value]="p">{{ p }}</option>
             }
           </select>
           <input
             class="input"
             formControlName="placeDetail"
-            placeholder="Detail, e.g. 2nd floor"
-            aria-label="Place detail"
-            [maxlength]="limits.placeDetail"
+            placeholder="Room, e.g. 210"
+            aria-label="Room number"
+            autocomplete="off"
+            [maxlength]="limits.room"
           />
         </div>
         @if (showError('place')) {
           <span class="field__error">{{ serverError('place') || 'Where on campus?' }}</span>
+        }
+        @if (showError('placeDetail')) {
+          <span class="field__error">Enter a valid room number.</span>
         }
       </div>
 

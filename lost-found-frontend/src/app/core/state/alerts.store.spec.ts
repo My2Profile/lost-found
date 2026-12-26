@@ -22,7 +22,7 @@ function snapshot(overrides: Partial<ApiAlertsResponse> = {}): ApiAlertsResponse
         id: 's1',
         name: 'Airpods',
         category: ApiItemCategory.Electronics,
-        places: ['Library'],
+        places: ['Main building, 210'],
         query: 'airpods',
         browserNotifications: true,
         enabled: true,
@@ -36,7 +36,7 @@ function snapshot(overrides: Partial<ApiAlertsResponse> = {}): ApiAlertsResponse
         searchName: 'Airpods',
         itemNumber: 412,
         itemName: 'AirPods case',
-        cabinet: 'Library · 2nd floor',
+        cabinet: 'Main building, 210',
         createdAt: new Date().toISOString(),
         browserNotifications: true,
         read: false,
@@ -81,7 +81,7 @@ describe('AlertsStore', () => {
       expect.objectContaining({
         id: 's1',
         category: 'Electronics',
-        places: ['Library'],
+        places: ['Main building, 210'],
         query: 'airpods',
         channel: 'BROWSER',
         on: true,
@@ -90,7 +90,7 @@ describe('AlertsStore', () => {
     ]);
     expect(alerts.notifications()[0]).toMatchObject({
       title: 'New match for “Airpods”: AirPods case',
-      sub: 'Library · 2nd floor',
+      sub: 'Main building, 210',
       link: '/item/0412',
       read: false,
     });
@@ -100,7 +100,7 @@ describe('AlertsStore', () => {
   it('saves a new search with PUT, in the API format', async () => {
     await flushAlerts(snapshot({ searches: [], notifications: [], unreadCount: 0 }));
 
-    alerts.toggleSaved({ category: 'Keys', places: ['Dorms'], query: ' red ' }, 'IN-APP');
+    alerts.toggleSaved({ category: 'Keys', places: ['Dorm'], query: ' red ' }, 'IN-APP');
     expect(alerts.searches().length).toBe(1);
 
     const req = await nextRequest((r) => r.method === 'PUT');
@@ -108,7 +108,7 @@ describe('AlertsStore', () => {
     expect(req.request.body).toEqual({
       name: 'Red',
       category: ApiItemCategory.Keys,
-      places: ['Dorms'],
+      places: ['Dorm'],
       query: 'red',
       browserNotifications: false,
       enabled: true,
@@ -120,7 +120,11 @@ describe('AlertsStore', () => {
   it('removes a saved search with DELETE when toggled again', async () => {
     await flushAlerts();
 
-    alerts.toggleSaved({ category: 'Electronics', places: ['Library'], query: 'AirPods' });
+    alerts.toggleSaved({
+      category: 'Electronics',
+      places: ['Main building, 210'],
+      query: 'AirPods',
+    });
     expect(alerts.searches()).toEqual([]);
 
     const req = await nextRequest((r) => r.method === 'DELETE');
@@ -176,7 +180,7 @@ describe('AlertsStore', () => {
   it('keeps saved searches after signing out and back in', async () => {
     await flushAlerts(snapshot({ searches: [], notifications: [], unreadCount: 0 }));
 
-    alerts.toggleSaved({ category: 'Keys', places: ['Dorms'], query: 'red' }, 'IN-APP');
+    alerts.toggleSaved({ category: 'Keys', places: ['Dorm'], query: 'red' }, 'IN-APP');
     const put = await nextRequest((r) => r.method === 'PUT');
     const saved = put.request.body as Record<string, unknown>;
     put.flush(null, { status: 204, statusText: 'No Content' });
@@ -201,14 +205,14 @@ describe('AlertsStore', () => {
 
     expect(alerts.loaded()).toBe(true);
     expect(alerts.searches()).toEqual([
-      expect.objectContaining({ id, name: 'Red', category: 'Keys', places: ['Dorms'] }),
+      expect.objectContaining({ id, name: 'Red', category: 'Keys', places: ['Dorm'] }),
     ]);
   });
 
   it('does not lose a search that is still being saved when a refresh answers', async () => {
     await flushAlerts(snapshot({ searches: [], notifications: [], unreadCount: 0 }));
 
-    alerts.toggleSaved({ category: 'Keys', places: ['Dorms'], query: 'red' }, 'IN-APP');
+    alerts.toggleSaved({ category: 'Keys', places: ['Dorm'], query: 'red' }, 'IN-APP');
     const put = await nextRequest((r) => r.method === 'PUT');
 
     // The 30 s poll runs while the PUT is on its way and gets an answer without the new search.
@@ -229,7 +233,7 @@ describe('AlertsStore', () => {
             id,
             name: 'Red',
             category: ApiItemCategory.Keys,
-            places: ['Dorms'],
+            places: ['Dorm'],
             query: 'red',
             browserNotifications: false,
             enabled: true,
@@ -272,8 +276,8 @@ describe('AlertsStore', () => {
       title: 'AirPods case',
       description: '',
       category: 'Electronics',
-      place: 'Library',
-      placeDetail: '2nd floor',
+      place: 'Main building',
+      placeDetail: '210',
     });
     const req = await nextRequest((r) => r.method === 'POST');
     expect(req.request.url).toBe('/api/alerts/match-count');
@@ -281,9 +285,25 @@ describe('AlertsStore', () => {
       name: 'AirPods case',
       description: '',
       category: ApiItemCategory.Electronics,
-      cabinet: 'Library · 2nd floor',
+      cabinet: 'Main building, 210',
     });
     req.flush({ count: 2 });
     expect(await counting).toBe(2);
+  });
+
+  it("shows the server's unread total and marks returned items", async () => {
+    const body = snapshot({ unreadCount: 15, hasMore: true });
+    body.notifications[0] = { ...body.notifications[0], isAvailable: false, itemStatus: 2 };
+    await flushAlerts(body);
+
+    expect(alerts.unreadCount()).toBe(15);
+    expect(alerts.hasMore()).toBe(true);
+    expect(alerts.notifications()[0].unavailable).toBe('returned');
+
+    const more = alerts.loadMore();
+    const req = await nextRequest((r) => r.url === '/api/alerts' && r.params.get('page') === '2');
+    req.flush(snapshot({ notifications: [], unreadCount: 15, hasMore: false }));
+    await more;
+    expect(alerts.hasMore()).toBe(false);
   });
 });

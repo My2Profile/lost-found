@@ -323,3 +323,9 @@
     background: var(--accent, #f5b942);
   }
 }
+
+.owner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

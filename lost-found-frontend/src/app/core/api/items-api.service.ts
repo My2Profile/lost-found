@@ -3,7 +3,13 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Item } from '../models/models';
-import { ApiFoundItem, ApiSearchFoundItemsRequest, ApiSearchFoundItemsResponse } from './api.types';
+import {
+  ApiFoundItem,
+  ApiItemStatusesResponse,
+  ApiMyStats,
+  ApiSearchFoundItemsRequest,
+  ApiSearchFoundItemsResponse,
+} from './api.types';
 import { itemFromApi, toCreateRequest } from './items-api.mapper';
 
 export interface ItemsPage {
@@ -62,6 +68,23 @@ export class ItemsApiService {
 
   markReturned(id: string): Observable<void> {
     return this.http.patch<void>(`${this.baseUrl}/${id}/returned`, null);
+  }
+
+  /** Soft delete; the finder only. */
+  delete(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${id}`);
+  }
+
+  statuses(ids: string[]): Observable<ApiItemStatusesResponse> {
+    return this.http.post<ApiItemStatusesResponse>(`${this.baseUrl}/statuses`, { ids });
+  }
+
+  myStats(): Observable<ApiMyStats> {
+    return this.http.get<ApiMyStats>(`${this.baseUrl}/my-stats`);
+  }
+
+  locations(): Observable<{ buildings: string[] }> {
+    return this.http.get<{ buildings: string[] }>(`${environment.apiBaseUrl}/locations`);
   }
 
   /** Raw bytes of a protected URL (photos need the auth header, so <img src> can't load them). */

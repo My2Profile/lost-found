@@ -49,7 +49,8 @@ export class Alerts {
     this.router.navigate(['/'], {
       queryParams: {
         cat: search.category === 'All' ? null : search.category,
-        places: search.places.length ? search.places.join(',') : null,
+        // One parameter per place: "Dorm, 305" has a comma of its own.
+        places: search.places.length ? search.places : null,
         q: search.query || null,
         range: 'month',
       },

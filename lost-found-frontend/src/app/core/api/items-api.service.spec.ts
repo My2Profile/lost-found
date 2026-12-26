@@ -39,7 +39,7 @@ describe('ItemsApiService', () => {
     expect(req.request.params.has('mine')).toBe(false);
 
     req.flush({
-      items: [apiItem({ name: 'Keys', category: ApiItemCategory.Keys, cabinet: 'Dorms' })],
+      items: [apiItem({ name: 'Keys', category: ApiItemCategory.Keys, cabinet: 'Dorm' })],
       totalCount: 21,
       page: 2,
       pageSize: 20,
@@ -47,7 +47,7 @@ describe('ItemsApiService', () => {
 
     const page = await result;
     expect(page.totalCount).toBe(21);
-    expect(page.items[0]).toMatchObject({ title: 'Keys', place: 'Dorms', category: 'Keys' });
+    expect(page.items[0]).toMatchObject({ title: 'Keys', place: 'Dorm', category: 'Keys' });
   });
 
   it('gets an item by its short number', async () => {
@@ -62,7 +62,7 @@ describe('ItemsApiService', () => {
         title: 'X',
         description: '',
         category: 'Keys',
-        place: 'Dorms',
+        place: 'Dorm',
         held: 'With finder',
         foundAt: '2030-01-01T00:00:00Z',
       }),

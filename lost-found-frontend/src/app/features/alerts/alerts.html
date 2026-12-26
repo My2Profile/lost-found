@@ -4,11 +4,16 @@
     <a class="btn btn--secondary" routerLink="/">+ New search</a>
   </header>
 
+  <p class="hint">Get notified when someone posts a new item matching your search.</p>
+
   <!-- Mobile tabs (M6) -->
   <app-segmented class="boxed m-tabs" [options]="tabs()" [(value)]="tab" />
 
   @if (store.error()) {
-    <p class="empty" role="alert">{{ store.error() }}</p>
+    <p class="empty" role="alert">
+      {{ store.error() }}
+      <button type="button" class="link" (click)="store.refresh()">Try again</button>
+    </p>
   }
 
   <div class="table" role="table" aria-label="Saved searches">
@@ -100,6 +105,13 @@
           <span class="notif-text">
             <span class="notif-title">{{ n.title }}</span>
             <span class="notif-sub">{{ n.sub }}</span>
+            @if (n.unavailable) {
+              <span class="notif-sub">{{
+                n.unavailable === 'returned'
+                  ? 'This item has already been returned.'
+                  : 'This post is no longer active.'
+              }}</span>
+            }
           </span>
           <span class="mono">{{ n.createdAt | timeAgo }}</span>
         </button>
@@ -110,4 +122,9 @@
       }
     }
   </ul>
+  @if (store.hasMore()) {
+    <button type="button" class="link" [disabled]="store.loadingMore()" (click)="store.loadMore()">
+      {{ store.loadingMore() ? 'Loading…' : 'Load more' }}
+    </button>
+  }
 </aside>

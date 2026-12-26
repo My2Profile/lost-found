@@ -15,6 +15,10 @@ import { User } from '../../core/models/models';
 import { AlertsStore } from '../../core/state/alerts.store';
 import { ChatStore } from '../../core/state/chat.store';
 import { ItemsStore } from '../../core/state/items.store';
+import { ConfirmService } from '../../core/ui/confirm.service';
+import { ToastService } from '../../core/ui/toast.service';
+import { chatClosedReason } from '../../core/util/chat-closed';
+import { resizeImage } from '../../core/util/image';
 import { placeLabel } from '../../core/util/matching';
 import { Viewport } from '../../core/util/media';
 import { TimeAgoPipe, WhenPipe } from '../../shared/pipes/time.pipes';
@@ -36,6 +40,8 @@ export class ItemDetail {
   private readonly alerts = inject(AlertsStore);
   private readonly viewport = inject(Viewport);
   private readonly auth = inject(AuthService);
+  private readonly confirmDialog = inject(ConfirmService);
+  private readonly toasts = inject(ToastService);
 
   /** From the route /item/:no (withComponentInputBinding). */
   readonly no = input.required<string>();
@@ -50,7 +56,7 @@ export class ItemDetail {
   /** 'loading' until the item arrives from the API, 'missing' if it doesn't exist. */
   protected readonly loadState = signal<'loading' | 'ready' | 'missing' | 'error'>('loading');
 
-  /** The finder: name from the API; returned count from the local directory if we have it. */
+  /** The finder: name from the API. */
   protected readonly finder = computed<User | undefined>(() => {
     const item = this.item();
     if (!item) return undefined;
@@ -61,7 +67,7 @@ export class ItemDetail {
       name,
       email: known?.email ?? '',
       initials: known?.initials ?? initialsOf(name),
-      returnedCount: known?.returnedCount ?? 0,
+      returnedCount: 0,
     };
   });
   protected readonly isFinder = computed(() => this.item()?.finderId === this.me()?.id);
@@ -84,7 +90,7 @@ export class ItemDetail {
   });
 
   protected readonly closedText = computed(() =>
-    this.item()?.status === 'returned' ? 'This item was returned. The chat is closed.' : null,
+    chatClosedReason(this.item(), false, this.thread()?.closed),
   );
 
   /** Only the id, so new messages don't re-run the open/close effect. */
@@ -97,6 +103,9 @@ export class ItemDetail {
   });
 
   protected readonly busy = signal(false);
+  protected readonly deleting = signal(false);
+  protected readonly returning = signal(false);
+  protected readonly uploading = signal(false);
 
   protected readonly photoIndex = signal(0);
   protected readonly photoCount = computed(() => Math.max(1, this.item()?.photos.length ?? 0));
@@ -113,13 +122,7 @@ export class ItemDetail {
     // Load the item by its number (deep link, refresh, or not in the Browse list).
     effect(() => {
       const no = this.no();
-      untracked(() => {
-        this.loadState.set('loading');
-        this.itemsStore
-          .load(no)
-          .then((item) => this.loadState.set(item ? 'ready' : 'missing'))
-          .catch(() => this.loadState.set('error'));
-      });
+      untracked(() => this.loadItem(no));
     });
 
     // Load history and go live for the conversation shown in the side panel.
@@ -150,6 +153,53 @@ export class ItemDetail {
     });
   }
 
+  protected loadItem(no = this.no()): void {
+    this.loadState.set('loading');
+    this.itemsStore
+      .load(no)
+      .then((item) => this.loadState.set(item ? 'ready' : 'missing'))
+      .catch(() => this.loadState.set('error'));
+  }
+
+  protected async deletePost(): Promise<void> {
+    const item = this.item();
+    if (!item || this.deleting()) return;
+    const ok = await this.confirmDialog.ask({
+      title: 'Delete this post?',
+      body: 'This post will be removed from Lost & Found.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    this.deleting.set(true);
+    try {
+      await this.itemsStore.remove(item.no);
+      void this.alerts.refresh();
+      this.toasts.info('Post deleted.');
+      await this.router.navigate(['/me']);
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : 'Could not delete the post.');
+    } finally {
+      this.deleting.set(false);
+    }
+  }
+
+  /** For a post without a photo, e.g. when the upload failed while posting. */
+  protected async addPhoto(input: HTMLInputElement): Promise<void> {
+    const item = this.item();
+    const file = input.files?.[0];
+    input.value = '';
+    if (!item || !file) return;
+    this.uploading.set(true);
+    try {
+      await this.itemsStore.addPhoto(item.no, await resizeImage(file));
+      this.toasts.info('Photo added.');
+    } catch {
+      this.toasts.error('The photo could not be uploaded. Use a JPEG or PNG and try again.');
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
   protected async send(text: string): Promise<void> {
     const item = this.item();
     if (!item) return;
@@ -158,7 +208,7 @@ export class ItemDetail {
       const thread = this.thread() ?? (await this.chat.openOrCreate(item));
       await this.chat.send(thread.id, text);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Could not start the chat.');
+      this.toasts.error(error instanceof Error ? error.message : 'Could not start the chat.');
     }
   }
 
@@ -172,7 +222,7 @@ export class ItemDetail {
       const thread = this.thread() ?? (await this.chat.openOrCreate(item));
       await this.router.navigate(['/chats', thread.id]);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Could not start the chat.');
+      this.toasts.error(error instanceof Error ? error.message : 'Could not start the chat.');
     } finally {
       this.busy.set(false);
     }
@@ -186,13 +236,20 @@ export class ItemDetail {
 
   protected async markReturned(): Promise<void> {
     const item = this.item();
-    if (!item) return;
-    const who = this.otherPerson()?.name ?? 'its owner';
-    if (!confirm(`Mark “${item.title}” as returned to ${who}?`)) return;
+    if (!item || this.returning()) return;
+    const ok = await this.confirmDialog.ask({
+      title: 'Mark as returned?',
+      body: `“${item.title}” will be closed.`,
+      confirmLabel: 'Mark returned',
+    });
+    if (!ok) return;
+    this.returning.set(true);
     try {
       await this.itemsStore.markReturned(item.no);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Could not mark it as returned.');
+      this.toasts.error(error instanceof Error ? error.message : 'Could not mark it as returned.');
+    } finally {
+      this.returning.set(false);
     }
   }
 

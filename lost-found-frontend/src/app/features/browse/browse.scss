@@ -334,3 +334,23 @@
     animation: none;
   }
 }
+
+.room {
+  display: block;
+  margin-top: 8px;
+
+  .input {
+    width: 100%;
+  }
+}
+
+.hint {
+  margin: 0 0 12px;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.load-more {
+  display: block;
+  margin: 16px auto 0;
+}

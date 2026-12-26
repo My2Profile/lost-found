@@ -7,12 +7,10 @@ import {
   CATEGORIES,
   Category,
   CategoryFilter,
-  PLACES,
-  Place,
   SavedSearch,
 } from '../models/models';
 import { placeLabel } from '../util/matching';
-import { ApiItemCategory } from './api.types';
+import { ApiFoundItemStatus, ApiItemCategory } from './api.types';
 import { categoryFromApi, categoryToApi, formatNo, splitCabinet } from './items-api.mapper';
 
 // ---- Wire format of AlertsController (src/LostAndFound.Api/Features/Alerts) ----
@@ -32,8 +30,11 @@ export interface ApiAlertNotification {
   id: string;
   searchId: string;
   searchName: string;
+  itemId?: string;
   itemNumber: number;
   itemName: string;
+  itemStatus?: number;
+  isAvailable?: boolean;
   cabinet: string;
   createdAt: string;
   browserNotifications: boolean;
@@ -44,6 +45,7 @@ export interface ApiAlertsResponse {
   searches: ApiSavedSearch[];
   notifications: ApiAlertNotification[];
   unreadCount: number;
+  hasMore?: boolean;
 }
 
 export interface ApiSaveSearchRequest {
@@ -67,6 +69,7 @@ export interface AlertsSnapshot {
   searches: SavedSearch[];
   notifications: AppNotification[];
   unreadCount: number;
+  hasMore: boolean;
 }
 
 /** Typed client for /api/alerts: saved searches and their notifications, stored on the server. */
@@ -75,12 +78,15 @@ export class AlertsApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/alerts`;
 
-  list(userId: string): Observable<AlertsSnapshot> {
-    return this.http.get<ApiAlertsResponse>(this.baseUrl).pipe(
+  /** Searches plus one page of notifications (100 per page, newest first). */
+  list(userId: string, page = 1): Observable<AlertsSnapshot> {
+    const params: Record<string, number> = page > 1 ? { page } : {};
+    return this.http.get<ApiAlertsResponse>(this.baseUrl, { params }).pipe(
       map((res) => ({
         searches: res.searches.map((s) => searchFromApi(s, userId)),
         notifications: res.notifications.map((n) => notificationFromApi(n, userId)),
         unreadCount: res.unreadCount,
+        hasMore: !!res.hasMore,
       })),
     );
   }
@@ -133,7 +139,8 @@ export function searchFromApi(dto: ApiSavedSearch, userId: string): SavedSearch 
     userId,
     name: dto.name,
     category: CATEGORIES.includes(category as Category) ? category : 'All',
-    places: dto.places.filter((p): p is Place => PLACES.includes(p as Place)),
+    // Everything the server has, rooms included ("Dorm, 305").
+    places: [...dto.places],
     query: dto.query ?? undefined,
     channel: dto.browserNotifications ? 'BROWSER' : 'IN-APP',
     on: dto.enabled,
@@ -163,5 +170,13 @@ export function notificationFromApi(dto: ApiAlertNotification, userId: string): 
     read: dto.read,
     browser: dto.browserNotifications,
     link: `/item/${formatNo(dto.itemNumber)}`,
+    ...(dto.isAvailable === false
+      ? {
+          unavailable:
+            dto.itemStatus === ApiFoundItemStatus.Returned
+              ? ('returned' as const)
+              : ('closed' as const),
+        }
+      : {}),
   };
 }

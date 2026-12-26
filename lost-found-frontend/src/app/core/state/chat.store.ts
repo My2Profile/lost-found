@@ -26,6 +26,8 @@ export interface Conversation {
   otherName: string;
   /** Oldest first. */
   messages: ChatMessage[];
+  /** Why the server refused new messages (ITEM_RETURNED, ...). */
+  closed?: string;
   unread: number;
   createdAt: string;
 }
@@ -46,6 +48,8 @@ export class ChatStore {
   private readonly convs = signal<Record<string, Conversation>>({});
   /** True after the first list load, so pages can tell "loading" from "doesn't exist". */
   readonly loaded = signal(false);
+  /** The list couldn't be loaded and we have nothing to show. */
+  readonly listError = signal(false);
 
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   /** Conversations a page is showing right now. */
@@ -172,17 +176,27 @@ export class ChatStore {
       } catch (error) {
         // 4xx (except timeout / rate limit) will fail the same way again.
         const status = error instanceof ApiError ? error.status : 0;
-        if (status === 409) {
-          // Most likely the item was returned and the chat closed.
-          const itemId = this.convs()[threadId]?.itemId;
-          if (itemId) void this.itemsStore.reloadById(itemId);
+        // A 409 with a code closes the chat; without one it is only this message's problem.
+        const code = error instanceof ApiError ? error.code : undefined;
+        if (status === 409 && code?.startsWith('ITEM_')) {
+          this.close409(threadId, code);
         }
-        const retryable = status === 0 || status >= 500 || status === 408 || status === 429;
+        // A rate limit (429) is not retried: the server said how long to wait.
+        const retryable = status === 0 || status >= 500 || status === 408;
         if (!retryable || attempt === SEND_ATTEMPTS) break;
         await sleep(1000 * attempt);
       }
     }
     this.patchMessages(threadId, [{ ...draft, pending: false, failed: true }]);
+  }
+
+  /** The server closed this chat: block writing, and refresh what we know about the post. */
+  private close409(threadId: string, code: string): void {
+    this.convs.update((all) =>
+      all[threadId] ? { ...all, [threadId]: { ...all[threadId], closed: code } } : all,
+    );
+    const itemId = this.convs()[threadId]?.itemId;
+    if (itemId) void this.itemsStore.reloadById(itemId);
   }
 
   /** Delete the chat from my list. Throws if the API refuses (the chat is put back). */
@@ -249,6 +263,7 @@ export class ChatStore {
           participants: [me.id, row.otherUserId],
           otherName: row.otherUserName || old?.otherName || 'Student',
           messages: old?.messages ?? [],
+          closed: old?.closed,
           unread: this.active.has(row.id) ? 0 : row.unreadCount,
           createdAt: row.createdAt,
         };
@@ -260,15 +275,15 @@ export class ChatStore {
 
       this.convs.set(next);
       this.loaded.set(true);
+      this.listError.set(false);
       stale.forEach((id) => void this.loadHistory(id));
-      // The item may have been returned meanwhile: that closes the chat.
-      for (const id of this.active.keys()) {
-        const itemId = next[id]?.itemId;
-        if (itemId) void this.itemsStore.reloadById(itemId);
-      }
+      // The item may have been returned or deleted meanwhile: that closes the chat.
+      const openItems = [...this.active.keys()].map((id) => next[id]?.itemId).filter((x) => !!x);
+      if (openItems.length) void this.itemsStore.checkStatuses(openItems);
     } catch {
       // Keep what we have; the next poll tries again.
       this.loaded.set(true);
+      this.listError.set(true);
     }
   }
 

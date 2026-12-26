@@ -139,6 +139,17 @@ describe('ChatStore', () => {
     expect(chat.byId(CONV)?.messages.at(-1)).toMatchObject({ text: 'hello', failed: true });
   });
 
+  it('closes the chat when the server says the item was returned', async () => {
+    const sending = chat.send(CONV, 'hello');
+    (
+      await nextRequest(
+        (r) => r.url === `/api/conversations/${CONV}/messages` && r.method === 'POST',
+      )
+    ).flush({ code: 'ITEM_RETURNED' }, { status: 409, statusText: 'Conflict' });
+    await sending;
+    expect(chat.byId(CONV)?.closed).toBe('ITEM_RETURNED');
+  });
+
   it('deletes a chat from my list and puts it back if the API fails', async () => {
     const removing = chat.remove(CONV);
     expect(chat.threads()).toHaveLength(0);

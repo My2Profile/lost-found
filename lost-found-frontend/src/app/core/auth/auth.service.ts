@@ -7,6 +7,7 @@ import { ApiMeResponse } from '../api/api.types';
 import { DbStore } from '../data/db.store';
 import { User } from '../models/models';
 import { MsalClient } from './msal-client';
+import { signInError } from './sign-in-error';
 
 export const UNIVERSITY_DOMAIN = '@kbtu.kz';
 const DEV_SESSION_KEY = 'lf.devUser';
@@ -113,7 +114,12 @@ export class AuthService {
   /** Headers for an API request. Used by authInterceptor. */
   async authHeaders(): Promise<Record<string, string>> {
     if (this.msal) {
-      return { Authorization: `Bearer ${await this.msal.accessToken()}` };
+      try {
+        return { Authorization: `Bearer ${await this.msal.accessToken()}` };
+      } catch (error) {
+        // Never show MSAL's own text ("timed_out: ...") to people.
+        throw new ApiError(401, signInError(error));
+      }
     }
     return this.devEmail ? { [DEV_USER_HEADER]: this.devEmail } : {};
   }
@@ -194,7 +200,7 @@ function describe(error: unknown): string {
     if (error.status === 401) return 'Sign-in failed. Please try again.';
     return error.message;
   }
-  return error instanceof Error ? error.message : 'Sign-in failed.';
+  return signInError(error);
 }
 
 function readDevSession(): string | null {

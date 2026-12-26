@@ -5,12 +5,19 @@ import { DbStore } from '../../core/data/db.store';
 import { BrowserNotifications } from '../../core/notifications/browser-notifications';
 import { Item } from '../../core/models/models';
 import { ChatStore } from '../../core/state/chat.store';
-import { ItemsStore } from '../../core/state/items.store';
+import { ItemsStore, MyPostsFilter } from '../../core/state/items.store';
+import { AlertsStore } from '../../core/state/alerts.store';
+import { ConfirmService } from '../../core/ui/confirm.service';
+import { ToastService } from '../../core/ui/toast.service';
 import { TimeAgoPipe } from '../../shared/pipes/time.pipes';
 import { Avatar } from '../../shared/ui/avatar';
 import { Photo } from '../../shared/ui/photo';
 
-type Tab = 'posted' | 'gotBack';
+const TABS: readonly { value: MyPostsFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'open', label: 'Active' },
+  { value: 'returned', label: 'Returned' },
+];
 
 /** "My posts" on desktop, Profile (M7) on mobile. Settings: sign out (+ demo controls in dev). */
 @Component({
@@ -27,18 +34,41 @@ export class Profile {
   protected readonly notifications = inject(BrowserNotifications);
   protected readonly items = inject(ItemsStore);
 
-  protected readonly tab = signal<Tab>('posted');
+  private readonly alerts = inject(AlertsStore);
+  private readonly confirmDialog = inject(ConfirmService);
+  private readonly toasts = inject(ToastService);
+
+  protected readonly tabs = TABS;
   protected readonly settingsOpen = signal(false);
 
-  protected readonly list = computed(() =>
-    this.tab() === 'posted' ? this.items.myPosts() : this.items.gotBack(),
-  );
+  protected readonly deleting = signal<string | null>(null);
 
-  /** "2 people messaged" / "Returned in 3 hours" */
-  protected subtitle(item: Item): string {
-    if (item.status === 'returned' && item.returnedAt) {
-      return `Returned in ${duration(item.foundAt, item.returnedAt)}`;
+  constructor() {
+    void this.items.loadStats();
+  }
+
+  protected async deletePost(item: Item): Promise<void> {
+    const ok = await this.confirmDialog.ask({
+      title: 'Delete this post?',
+      body: 'This post will be removed from Lost & Found.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    this.deleting.set(item.no);
+    try {
+      await this.items.remove(item.no);
+      void this.alerts.refresh();
+      this.toasts.info('Post deleted.');
+    } catch (error) {
+      this.toasts.error(error instanceof Error ? error.message : 'Could not delete the post.');
+    } finally {
+      this.deleting.set(null);
     }
+  }
+
+  /** "2 people messaged" / "Returned" */
+  protected subtitle(item: Item): string {
+    if (item.status === 'returned') return 'Returned';
     const people = this.chat.threads().filter((t) => t.itemNo === item.no).length;
     if (people === 0) return 'No messages yet';
     return `${people} ${people === 1 ? 'person' : 'people'} messaged`;
@@ -74,17 +104,19 @@ export class Profile {
 
   protected async switchUser(email: string): Promise<void> {
     if (await this.auth.signInDev(email)) {
-      this.items.refresh();
+      // The stores reload by themselves when the user changes.
       this.settingsOpen.set(false);
+      void this.items.loadStats();
     }
   }
 
-  protected resetDemo(): void {
-    if (
-      confirm(
-        'Clear local data in this browser? Items, chats and alerts on the server are not affected.',
-      )
-    ) {
+  protected async resetDemo(): Promise<void> {
+    const ok = await this.confirmDialog.ask({
+      title: 'Clear local data?',
+      body: 'Items, chats and alerts on the server are not affected.',
+      confirmLabel: 'Clear',
+    });
+    if (ok) {
       this.dbStore.reset();
       // Keep the signed-in user's name in the fresh local directory.
       window.location.reload();
@@ -95,11 +127,4 @@ export class Profile {
     await this.auth.signOut();
     await this.router.navigate(['/signin']);
   }
-}
-
-function duration(fromIso: string, toIso: string): string {
-  const hours = Math.max(1, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 3_600_000));
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'}`;
-  const days = Math.round(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'}`;
 }

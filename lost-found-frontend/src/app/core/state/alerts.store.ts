@@ -28,7 +28,18 @@ export class AlertsStore {
   private readonly me = computed(() => this.auth.currentUser()?.id);
 
   private readonly searchList = signal<SavedSearch[]>([]);
-  private readonly notificationList = signal<AppNotification[]>([]);
+  /** The newest page, refreshed by the poll, and the older pages the user asked for. */
+  private readonly newest = signal<AppNotification[]>([]);
+  private readonly older = signal<AppNotification[]>([]);
+  private pages = 1;
+  /** The server counts all unread ones, not only those loaded here. */
+  private readonly unread = signal(0);
+  readonly hasMore = signal(false);
+  readonly loadingMore = signal(false);
+  private readonly notificationList = computed(() => {
+    const ids = new Set(this.newest().map((n) => n.id));
+    return [...this.newest(), ...this.older().filter((n) => !ids.has(n.id))];
+  });
 
   /** Notification ids already seen in this tab, so each one pops up once. */
   private known: Set<string> | null = null;
@@ -59,7 +70,7 @@ export class AlertsStore {
     [...this.notificationList()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   );
 
-  readonly unreadCount = computed(() => this.notificationList().filter((n) => !n.read).length);
+  readonly unreadCount = this.unread.asReadonly();
 
   constructor() {
     effect(() => {
@@ -111,7 +122,9 @@ export class AlertsStore {
           return;
         }
         this.searchList.set(snapshot.searches);
-        this.notificationList.set(snapshot.notifications);
+        this.newest.set(snapshot.notifications);
+        this.unread.set(snapshot.unreadCount);
+        if (this.pages === 1) this.hasMore.set(snapshot.hasMore);
         this.loaded.set(true);
         this.retries = 0;
         this.error.set(null);
@@ -131,6 +144,24 @@ export class AlertsStore {
     this.loading = load;
     this.loadingFor = me;
     return load;
+  }
+
+  /** Older notifications. */
+  async loadMore(): Promise<void> {
+    const me = this.me();
+    if (!me || this.loadingMore() || !this.hasMore()) return;
+    this.loadingMore.set(true);
+    try {
+      const page = await firstValueFrom(this.api.list(me, this.pages + 1));
+      if (this.me() !== me) return;
+      this.pages++;
+      this.older.update((list) => [...list, ...page.notifications]);
+      this.hasMore.set(page.hasMore);
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : 'Could not load more.');
+    } finally {
+      this.loadingMore.set(false);
+    }
   }
 
   findSaved(filter: ItemFilter): SavedSearch | undefined {
@@ -189,16 +220,16 @@ export class AlertsStore {
 
   markRead(notification: AppNotification): void {
     if (notification.read) return;
-    this.notificationList.update((list) =>
-      list.map((n) => (n.id === notification.id ? { ...n, read: true } : n)),
-    );
+    this.patchNotifications((n) => (n.id === notification.id ? { ...n, read: true } : n));
+    this.unread.update((count) => Math.max(0, count - 1));
     // Only server notifications have a GUID id.
     if (isGuid(notification.id)) this.send(this.api.markRead(notification.id));
   }
 
   markAllRead(): void {
     if (this.unreadCount() === 0) return;
-    this.notificationList.update((list) => list.map((n) => ({ ...n, read: true })));
+    this.patchNotifications((n) => ({ ...n, read: true }));
+    this.unread.set(0);
     this.send(this.api.markAllRead());
   }
 
@@ -259,6 +290,11 @@ export class AlertsStore {
     this.retries = 0;
   }
 
+  private patchNotifications(change: (n: AppNotification) => AppNotification): void {
+    this.newest.update((list) => list.map(change));
+    this.older.update((list) => list.map(change));
+  }
+
   private patchSearch(id: string, patch: Partial<SavedSearch>): void {
     this.searchList.update((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
@@ -271,7 +307,7 @@ export class AlertsStore {
     }
     const fresh = notifications.filter((n) => !this.known!.has(n.id));
     fresh.forEach((n) => this.known!.add(n.id));
-    const toShow = fresh.filter((n) => !n.read && n.browser);
+    const toShow = fresh.filter((n) => !n.read && n.browser && !n.unavailable);
     if (toShow.length > 0) this.popUp(toShow);
   }
 
@@ -295,7 +331,11 @@ export class AlertsStore {
 
   private clear(): void {
     this.searchList.set([]);
-    this.notificationList.set([]);
+    this.newest.set([]);
+    this.older.set([]);
+    this.pages = 1;
+    this.unread.set(0);
+    this.hasMore.set(false);
     this.known = null;
     this.loadedFor = null;
     this.loaded.set(false);

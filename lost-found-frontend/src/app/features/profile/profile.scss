@@ -172,3 +172,52 @@
   color: var(--text-3);
   font-size: 14px;
 }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0 0 16px;
+
+  @include mobile {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  div {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  dt {
+    color: var(--text-4);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+  }
+}
+
+.post {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .row {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .delete {
+    @include reset-button;
+    color: var(--text-4);
+    font-size: 13px;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+}
