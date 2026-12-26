@@ -25,8 +25,18 @@ public sealed class SearchFoundItemsController(
 
         if (request.Category is { } category)
         {
-            query = query.Where(x =>
-                x.Category == category);
+            if (category == ItemCategory.Other ||
+                category == ItemCategory.Accessory)
+            {
+                query = query.Where(x =>
+                    x.Category == ItemCategory.Other ||
+                    x.Category == ItemCategory.Accessory);
+            }
+            else
+            {
+                query = query.Where(x =>
+                    x.Category == category);
+            }
         }
 
         if (request.Status is { } status)

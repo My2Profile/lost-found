@@ -43,18 +43,36 @@ public sealed class ConversationMessagesController(ChatMessageService messages, 
             return NotFound();
         }
 
-        // A returned item closes its chats: history stays readable, new messages are refused.
         var itemStatus = await db.FoundItems
             .AsNoTracking()
             .Where(x => x.Id == conversation.FoundItemId)
             .Select(x => (FoundItemStatus?)x.Status)
             .FirstOrDefaultAsync(cancellationToken);
 
+        if (itemStatus is null)
+        {
+            return Conflict(new
+            {
+                code = "ITEM_DELETED",
+                message = "Объявление удалено. Чат доступен только для чтения."
+            });
+        }
+
+        if (itemStatus == FoundItemStatus.Returned)
+        {
+            return Conflict(new
+            {
+                code = "ITEM_RETURNED",
+                message = "Вещь уже возвращена. Чат закрыт."
+            });
+        }
+
         if (itemStatus != FoundItemStatus.Open)
         {
             return Conflict(new
             {
-                message = "Вещь уже возвращена, чат закрыт."
+                code = "ITEM_UNAVAILABLE",
+                message = "Объявление больше не активно."
             });
         }
 

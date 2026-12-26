@@ -35,7 +35,12 @@ public sealed class UploadFoundItemPhotoController(
         var item = await db.FoundItems
             .AsNoTracking()
             .Where(x => x.Id == id)
-            .Select(x => new { x.UserFoundId, x.PhotoKey })
+            .Select(x => new
+            {
+                x.UserFoundId,
+                x.PhotoKey,
+                x.Status
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (item is null)
@@ -46,6 +51,15 @@ public sealed class UploadFoundItemPhotoController(
         if (item.UserFoundId != userId)
         {
             return Forbid();
+        }
+        
+        if (item.Status != FoundItemStatus.Open)
+        {
+            return Conflict(new
+            {
+                code = "ITEM_NOT_OPEN",
+                message = "Only active listings can be modified."
+            });
         }
 
         if (item.PhotoKey is not null)
@@ -101,6 +115,7 @@ public sealed class UploadFoundItemPhotoController(
                 .Where(x =>
                     x.Id == id &&
                     x.UserFoundId == userId &&
+                    x.Status == FoundItemStatus.Open &&
                     x.PhotoKey == null)
                 .ExecuteUpdateAsync(
                     setters => setters.SetProperty(x => x.PhotoKey, key),
