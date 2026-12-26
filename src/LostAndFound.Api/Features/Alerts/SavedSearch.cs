@@ -5,41 +5,81 @@ namespace LostAndFound.Api.Features.Alerts;
 public sealed class SavedSearch
 {
     public Guid UserId { get; init; }
+
     public string Id { get; init; } = string.Empty;
+
     public string Name { get; init; } = string.Empty;
+
     public ItemCategory? Category { get; init; }
+
     public string[] Places { get; init; } = [];
+
     public string? Query { get; init; }
+
     public bool BrowserNotifications { get; set; }
+
     public bool Enabled { get; set; }
+
     public bool Deleted { get; set; }
 
-    /// <summary>Same list and order as PLACES in the Angular app (models.ts).</summary>
     public static readonly string[] CampusPlaces =
-    ["Main building", "Library", "Canteen", "Lab block", "Sports hall", "Dorms"];
+        CampusLocation.Buildings.ToArray();
 
-    /// <summary>Items whose cabinet names no known place count as "Main building", like the frontend.</summary>
-    public const string DefaultPlace = "Main building";
+    public const string DefaultPlace =
+        CampusLocation.MainBuilding;
 
-    /// <summary>"Library · 2nd floor" -> "Library".</summary>
     public static string PlaceOf(string cabinet)
     {
-        var head = cabinet.Split('·')[0].Trim();
-        return CampusPlaces.FirstOrDefault(p => head.Equals(p, StringComparison.OrdinalIgnoreCase))
-            ?? DefaultPlace;
+        return CampusLocation.ReadLegacyBuilding(cabinet)
+            ?? string.Empty;
     }
 
-    public bool Matches(FoundItem item) =>
-        Matches(item.Category, item.Cabinet, item.Name, item.Description);
-
-    public bool Matches(ItemCategory category, string cabinet, string name, string? description)
+    public bool Matches(FoundItem item)
     {
-        if (category == ItemCategory.Accessory) category = ItemCategory.Other;
+        return item.Status == FoundItemStatus.Open &&
+               Matches(
+                   item.Category,
+                   item.Cabinet,
+                   item.Name,
+                   item.Description);
+    }
 
-        return (Category is null || Category == category)
-            && (Places.Length == 0 || Places.Contains(PlaceOf(cabinet)))
-            && (string.IsNullOrWhiteSpace(Query)
-                || $"{name} {description}"
-                    .Contains(Query.Trim(), StringComparison.OrdinalIgnoreCase));
+    public bool Matches(
+        ItemCategory category,
+        string cabinet,
+        string name,
+        string? description)
+    {
+        if (!Enabled || Deleted)
+            return false;
+
+        var normalizedCategory =
+            NormalizeCategory(category);
+
+        if (Category is { } selectedCategory &&
+            NormalizeCategory(selectedCategory) != normalizedCategory)
+        {
+            return false;
+        }
+
+        if (!CampusLocation.Matches(Places, cabinet))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(Query))
+            return true;
+
+        var text = $"{name} {description}";
+
+        return text.Contains(
+            Query.Trim(),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static ItemCategory NormalizeCategory(
+        ItemCategory category)
+    {
+        return category == ItemCategory.Accessory
+            ? ItemCategory.Other
+            : category;
     }
 }

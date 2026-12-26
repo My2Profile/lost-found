@@ -23,6 +23,8 @@ public sealed class FoundItemConfiguration : IEntityTypeConfiguration<FoundItem>
         builder.Property(x => x.FoundAt).IsRequired();
         builder.Property(x => x.PhotoKey).HasMaxLength(500);
         builder.HasIndex(x => x.UserFoundId);
+        builder.HasQueryFilter(
+            x => x.Status != FoundItemStatus.Deleted);
         builder.HasIndex(x => new
         {
             x.Status,

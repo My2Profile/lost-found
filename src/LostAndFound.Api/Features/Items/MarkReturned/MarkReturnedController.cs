@@ -1,8 +1,8 @@
+using LostAndFound.Api.Features.Identity;
 using LostAndFound.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Identity.Web;
 using Microsoft.Identity.Web.Resource;
 
 namespace LostAndFound.Api.Features.Items.MarkReturned;
@@ -11,23 +11,26 @@ namespace LostAndFound.Api.Features.Items.MarkReturned;
 [Route("api/items")]
 [Authorize]
 [RequiredScope("access_as_user")]
-public sealed class MarkReturnedController(AppDbContext db) : ControllerBase
+public sealed class MarkReturnedController(
+    AppDbContext db) : ControllerBase
 {
     [HttpPatch("{id:guid}/returned")]
     public async Task<IActionResult> MarkReturned(
         Guid id,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(User.GetObjectId(), out var userId)
-            || userId == Guid.Empty)
-        {
+        if (User.GetUserId() is not { } userId)
             return Unauthorized();
-        }
 
         var item = await db.FoundItems
-            .SingleOrDefaultAsync(
-                x => x.Id == id,
-                cancellationToken);
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.UserFoundId,
+                x.Status
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (item is null)
             return NotFound();
@@ -35,10 +38,32 @@ public sealed class MarkReturnedController(AppDbContext db) : ControllerBase
         if (item.UserFoundId != userId)
             return Forbid();
 
-        item.MarkReturned();
+        if (item.Status == FoundItemStatus.Returned)
+            return NoContent();
 
-        await db.SaveChangesAsync(cancellationToken);
+        var updated = await db.FoundItems
+            .Where(x =>
+                x.Id == id &&
+                x.UserFoundId == userId &&
+                x.Status == FoundItemStatus.Open)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    x => x.Status,
+                    FoundItemStatus.Returned),
+                cancellationToken);
 
-        return NoContent();
+        if (updated > 0)
+            return NoContent();
+
+        var alreadyReturned = await db.FoundItems
+            .AnyAsync(x =>
+                    x.Id == id &&
+                    x.UserFoundId == userId &&
+                    x.Status == FoundItemStatus.Returned,
+                cancellationToken);
+
+        return alreadyReturned
+            ? NoContent()
+            : NotFound();
     }
 }
