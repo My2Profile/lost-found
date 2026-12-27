@@ -11,6 +11,7 @@ import {
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { AlertsStore } from '../core/state/alerts.store';
+import { ExistingMatches } from '../core/state/existing-matches';
 import { ChatStore } from '../core/state/chat.store';
 import { Avatar } from '../shared/ui/avatar';
 import { Logo } from '../shared/ui/logo';
@@ -31,6 +32,8 @@ export class Shell {
   protected readonly auth = inject(AuthService);
   protected readonly unreadChats = inject(ChatStore).unreadCount;
   protected readonly unreadAlerts = inject(AlertsStore).unreadCount;
+  /** Listens for new saved searches, wherever they are saved from. */
+  private readonly existingMatches = inject(ExistingMatches);
 
   /** Router events as a signal: re-evaluated after every navigation. */
   private readonly snapshot = toSignal(

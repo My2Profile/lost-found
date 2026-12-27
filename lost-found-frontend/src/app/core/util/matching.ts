@@ -30,6 +30,17 @@ export function searchToFilter(search: SavedSearch): ItemFilter {
   return { category: search.category, places: search.places, query: search.query };
 }
 
+/** Browse URL parameters that show what a saved search matches. */
+export function searchQueryParams(search: SavedSearch) {
+  return {
+    cat: search.category === 'All' ? null : search.category,
+    // One parameter per place: "Dorm, 305" has a comma of its own.
+    places: search.places.length ? search.places : null,
+    q: search.query || null,
+    range: 'month',
+  };
+}
+
 /** Default name for a saved search: the query, else the category. */
 export function defaultSearchName(filter: ItemFilter): string {
   const query = filter.query?.trim();

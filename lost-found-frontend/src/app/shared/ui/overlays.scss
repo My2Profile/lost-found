@@ -70,3 +70,10 @@
     gap: 8px;
   }
 }
+
+.toast button.view {
+  margin-left: auto;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: underline;
+}

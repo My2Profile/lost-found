@@ -69,6 +69,9 @@ export class AlertsStore {
 
   readonly searches = this.searchList.asReadonly();
 
+  /** The search the server has just accepted as new (see ExistingMatches). */
+  readonly justSaved = signal<SavedSearch | null>(null);
+
   readonly notifications = computed(() =>
     [...this.notificationList()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   );
@@ -194,7 +197,7 @@ export class AlertsStore {
     };
     if (channel === 'BROWSER') void this.browserNotifications.enable();
     this.searchList.update((list) => [...list, search]);
-    this.send(this.api.save(search));
+    this.send(this.api.save(search), () => this.justSaved.set(search));
   }
 
   setOn(id: string, on: boolean): void {
@@ -253,12 +256,15 @@ export class AlertsStore {
   }
 
   /** Run a write; if it fails, show the error and reload the server's truth. */
-  private send(request: Observable<unknown>): void {
+  private send(request: Observable<unknown>, saved?: () => void): void {
     this.version++;
     this.writes++;
     firstValueFrom(request)
       .then(
-        () => this.error.set(null),
+        () => {
+          this.error.set(null);
+          saved?.();
+        },
         (error: unknown) => {
           // The reload below puts the server's list back and clears `error`, so the reason
           // goes into a message that stays: otherwise a rejected search just vanishes.
@@ -306,7 +312,7 @@ export class AlertsStore {
     this.searchList.update((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
 
-  /** Browser pop-up for notifications that arrived since the last load (not on the first one). */
+  /** Message in the page and browser pop-up for notifications that arrived since the last load (not on the first one). */
   private popUpNew(notifications: AppNotification[]): void {
     if (this.known === null) {
       this.known = new Set(notifications.map((n) => n.id));
@@ -314,7 +320,13 @@ export class AlertsStore {
     }
     const fresh = notifications.filter((n) => !this.known!.has(n.id));
     fresh.forEach((n) => this.known!.add(n.id));
-    const toShow = fresh.filter((n) => !n.read && n.browser && !n.unavailable);
+    const unseen = fresh.filter((n) => !n.read && !n.unavailable);
+    if (unseen.length === 0) return;
+    // In the page too: the system pop-up can be off, or hidden by "Do not disturb".
+    const [first] = unseen;
+    if (unseen.length === 1) this.toasts.info(first.title, first.link);
+    else this.toasts.info(`${unseen.length} new matches for your searches`, '/alerts');
+    const toShow = unseen.filter((n) => n.browser);
     if (toShow.length > 0) this.popUp(toShow);
   }
 
@@ -345,6 +357,7 @@ export class AlertsStore {
     this.hasMore.set(false);
     this.known = null;
     this.loadedFor = null;
+    this.justSaved.set(null);
     this.loaded.set(false);
     this.reloadWanted = false;
     this.cancelRetry();

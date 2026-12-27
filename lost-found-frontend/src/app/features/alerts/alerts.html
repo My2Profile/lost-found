@@ -4,7 +4,24 @@
     <a class="btn btn--secondary" routerLink="/">+ New search</a>
   </header>
 
-  <p class="hint">Get notified when someone posts a new item matching your search.</p>
+  <p class="hint">
+    Get notified when someone posts a new item matching your search. Items already posted are
+    counted under Matches.
+  </p>
+
+  @switch (popUpsOff()) {
+    @case ('default') {
+      <p class="hint" role="status">
+        Pop-ups are off in this browser.
+        <button type="button" class="link" (click)="notifications.enable()">Turn on</button>
+      </p>
+    }
+    @case ('denied') {
+      <p class="hint" role="status">
+        Pop-ups are blocked. Allow notifications for this site in your browser's settings.
+      </p>
+    }
+  }
 
   <!-- Mobile tabs (M6) -->
   <app-segmented class="boxed m-tabs" [options]="tabs()" [(value)]="tab" />
@@ -56,6 +73,12 @@
             <span class="mono strong"
               >{{ s.newMatches }} NEW MATCH{{ s.newMatches === 1 ? '' : 'ES' }}</span
             >
+          } @else if (existing.counts().get(s.id)?.others) {
+            <button type="button" class="link" (click)="openSearch(s)">
+              {{ existing.counts().get(s.id)!.others }} already posted
+            </button>
+          } @else if (existing.counts().get(s.id)?.own) {
+            <span class="muted">Only your own posts</span>
           } @else {
             <span class="muted">None yet</span>
           }

@@ -4,9 +4,13 @@ export interface Toast {
   id: number;
   text: string;
   tone: 'info' | 'error';
+  /** Page a "View" button opens. */
+  link?: string;
 }
 
 const SHOW_MS = 6_000;
+/** A message with a link stays long enough to be clicked. */
+const SHOW_LINK_MS = 12_000;
 
 /** Short messages at the bottom of the screen (instead of alert()). Rendered by ToastHost. */
 @Injectable({ providedIn: 'root' })
@@ -19,8 +23,8 @@ export class ToastService {
 
   readonly toasts = this.list.asReadonly();
 
-  info(text: string): void {
-    this.dismissAfter(this.add(text, 'info'));
+  info(text: string, link?: string): void {
+    this.dismissAfter(this.add(text, 'info', link), link ? SHOW_LINK_MS : SHOW_MS);
   }
 
   error(text: string): void {
@@ -51,16 +55,16 @@ export class ToastService {
     this.list.update((all) => all.filter((t) => t.id !== id));
   }
 
-  private add(text: string, tone: Toast['tone']): number {
+  private add(text: string, tone: Toast['tone'], link?: string): number {
     const id = ++this.nextId;
-    this.list.update((all) => [...all, { id, text, tone }]);
+    this.list.update((all) => [...all, { id, text, tone, link }]);
     return id;
   }
 
-  private dismissAfter(id: number): void {
+  private dismissAfter(id: number, ms = SHOW_MS): void {
     this.timers.set(
       id,
-      setTimeout(() => this.dismiss(id), SHOW_MS),
+      setTimeout(() => this.dismiss(id), ms),
     );
   }
 }
