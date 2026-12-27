@@ -1,4 +1,5 @@
 import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
 import { ConfirmService } from '../../core/ui/confirm.service';
 import { ToastService } from '../../core/ui/toast.service';
 
@@ -10,6 +11,9 @@ import { ToastService } from '../../core/ui/toast.service';
       @for (toast of toasts.toasts(); track toast.id) {
         <div class="toast" [class.error]="toast.tone === 'error'">
           <span>{{ toast.text }}</span>
+          @if (toast.link; as link) {
+            <button type="button" class="view" (click)="open(toast.id, link)">View</button>
+          }
           <button type="button" aria-label="Dismiss" (click)="toasts.dismiss(toast.id)">×</button>
         </div>
       }
@@ -38,9 +42,15 @@ export class Overlays {
   protected readonly toasts = inject(ToastService);
   protected readonly confirm = inject(ConfirmService);
   private readonly cancel = viewChild<ElementRef<HTMLButtonElement>>('cancel');
+  private readonly router = inject(Router);
 
   constructor() {
     // The safe answer gets the focus.
     effect(() => this.cancel()?.nativeElement.focus());
+  }
+
+  protected open(id: number, link: string): void {
+    this.toasts.dismiss(id);
+    void this.router.navigateByUrl(link);
   }
 }

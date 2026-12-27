@@ -328,3 +328,15 @@
     display: block;
   }
 }
+
+.hint .link,
+.matches .link {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.name .count-badge,
+.notifs-head .count-badge {
+  margin-left: 8px;
+  vertical-align: middle;
+}

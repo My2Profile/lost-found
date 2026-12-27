@@ -10,7 +10,9 @@
     <a routerLink="/alerts" routerLinkActive="active">
       Saved searches
       @if (unreadAlerts()) {
-        <span class="count-badge" aria-label="unread notifications">{{ unreadAlerts() }}</span>
+        <span class="count-badge" aria-label="unread notifications">{{
+          unreadAlerts() > 99 ? '99+' : unreadAlerts()
+        }}</span>
       }
     </a>
     <a routerLink="/me" routerLinkActive="active">My posts</a>
@@ -59,7 +61,7 @@
   <a routerLink="/alerts" routerLinkActive="active">
     <span class="tab-icon icon-bell" aria-hidden="true"></span>Alerts
     @if (unreadAlerts()) {
-      <span class="count-badge dot">{{ unreadAlerts() }}</span>
+      <span class="count-badge dot">{{ unreadAlerts() > 99 ? '99+' : unreadAlerts() }}</span>
     }
   </a>
   <a class="post" routerLink="/post" aria-label="Post found item"><span>+</span></a>

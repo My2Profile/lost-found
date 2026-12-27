@@ -1,7 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AppNotification, NotifyChannel, SavedSearch } from '../../core/models/models';
 import { AlertsStore } from '../../core/state/alerts.store';
+import { ExistingMatches } from '../../core/state/existing-matches';
+import { BrowserNotifications } from '../../core/notifications/browser-notifications';
+import { searchQueryParams } from '../../core/util/matching';
 import { TimeAgoPipe } from '../../shared/pipes/time.pipes';
 import { SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { Toggle } from '../../shared/ui/toggle';
@@ -21,6 +24,28 @@ export class Alerts {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   protected readonly store = inject(AlertsStore);
+  protected readonly existing = inject(ExistingMatches);
+  protected readonly notifications = inject(BrowserNotifications);
+
+  /** Changes only when a search is added, removed or filters differently, not on every poll. */
+  private readonly filters = computed(() =>
+    JSON.stringify(this.store.searches().map((s) => [s.id, s.category, s.places, s.query ?? ''])),
+  );
+
+  /** A search wants pop-ups but this browser will not show them. */
+  protected readonly popUpsOff = computed(() => {
+    const state = this.notifications.state();
+    const wanted = this.store.searches().some((s) => s.on && s.channel === 'BROWSER');
+    return wanted && (state === 'default' || state === 'denied') ? state : null;
+  });
+
+  constructor() {
+    this.notifications.refreshState();
+    effect(() => {
+      this.filters();
+      untracked(() => void this.existing.refresh(this.store.searches()));
+    });
+  }
 
   protected readonly channels: { value: NotifyChannel; label: string }[] = [
     { value: 'BROWSER', label: 'Browser + inbox' },
@@ -61,15 +86,7 @@ export class Alerts {
       return;
     }
     this.store.clearMatches(search.id);
-    this.router.navigate(['/'], {
-      queryParams: {
-        cat: search.category === 'All' ? null : search.category,
-        // One parameter per place: "Dorm, 305" has a comma of its own.
-        places: search.places.length ? search.places : null,
-        q: search.query || null,
-        range: 'month',
-      },
-    });
+    this.router.navigate(['/'], { queryParams: searchQueryParams(search) });
   }
 
   protected openNotification(notification: AppNotification): void {

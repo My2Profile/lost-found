@@ -91,7 +91,8 @@ export class Profile {
     const shown = await this.notifications.show({
       title: 'Lost & Found',
       body: 'Browser notifications are working.',
-      tag: 'test',
+      // A repeated tag replaces the old pop-up silently, so every test gets its own.
+      tag: `test-${Date.now()}`,
       link: '/alerts',
     });
     this.testResult.set(

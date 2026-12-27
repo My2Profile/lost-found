@@ -1,17 +1,26 @@
+/** About 900 KB of JPEG once decoded from base64. */
+const MAX_URL_LENGTH = 1_200_000;
+
 /**
- * Shrink an uploaded photo to a small JPEG data URL so it fits in
- * localStorage (~5 MB total). With a real backend you'd upload the File
- * itself (multipart/form-data) and store only the returned key.
+ * Shrink a photo to a JPEG data URL before upload. 1600 px stays sharp on the item page
+ * and is well under the server's 5 MB limit.
  */
-export async function resizeImage(file: File, maxSize = 800, quality = 0.75): Promise<string> {
+export async function resizeImage(file: File, maxSize = 1600, quality = 0.85): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext('2d');
+  if (context) context.imageSmoothingQuality = 'high';
+  context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  return canvas.toDataURL('image/jpeg', quality);
+  let url = canvas.toDataURL('image/jpeg', quality);
+  // A very detailed photo: compress harder, so a proxy's 1 MB request limit is never hit.
+  for (let q = quality - 0.1; url.length > MAX_URL_LENGTH && q >= 0.55; q -= 0.1) {
+    url = canvas.toDataURL('image/jpeg', q);
+  }
+  return url;
 }
 
 /** Date -> "2026-09-30T11:30", the format <input type="datetime-local"> wants. */
