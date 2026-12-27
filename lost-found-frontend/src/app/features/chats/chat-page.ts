@@ -106,9 +106,11 @@ export class ChatPage {
       onCleanup(() => this.chat.close(id));
     });
 
-    // The listing gives the title and whether it's still open (can write).
+    // The listing gives the title and whether it's still open (can write). Watch only the
+    // number: reloading the listing makes a new thread object, which would reload it forever.
+    const itemNo = computed(() => this.thread()?.itemNo);
     effect(() => {
-      const no = this.thread()?.itemNo;
+      const no = itemNo();
       if (no) untracked(() => void this.itemsStore.reload(no).catch(() => undefined));
     });
 
