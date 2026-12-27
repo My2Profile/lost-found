@@ -49,7 +49,11 @@ import { ChatThread } from '../../shared/ui/chat-thread';
           [placeholder]="'Write to ' + (other()?.name ?? 'them') + '…'"
           emptyText="Say hi, and describe something only the owner would know."
           [actionLabel]="canMarkReturned() ? 'Mark as returned' : null"
+          [hasOlder]="!!thread.olderCursor"
+          [loadingOlder]="!!thread.loadingOlder"
           (send)="chat.send(thread.id, $event)"
+          (loadOlder)="chat.loadOlder(thread.id)"
+          (retry)="chat.retry(thread.id, $event)"
           (action)="markReturned()"
         />
       }
@@ -102,9 +106,11 @@ export class ChatPage {
       onCleanup(() => this.chat.close(id));
     });
 
-    // The listing gives the title and whether it's still open (can write).
+    // The listing gives the title and whether it's still open (can write). Watch only the
+    // number: reloading the listing makes a new thread object, which would reload it forever.
+    const itemNo = computed(() => this.thread()?.itemNo);
     effect(() => {
-      const no = this.thread()?.itemNo;
+      const no = itemNo();
       if (no) untracked(() => void this.itemsStore.reload(no).catch(() => undefined));
     });
 

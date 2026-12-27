@@ -112,6 +112,14 @@
     />
   </label>
 
+  <!-- Mobile: time range and sort (the toolbar is hidden) -->
+  <div class="m-toolbar">
+    <app-segmented [options]="ranges" [value]="timeRange()" (valueChange)="setRange($event)" />
+    <button type="button" class="chip" (click)="toggleSort()">
+      {{ sortOrder() === 'newest' ? 'Newest' : 'Oldest' }} ▾
+    </button>
+  </div>
+
   <div class="m-notify">
     <span>Notify me about new matches</span>
     <button

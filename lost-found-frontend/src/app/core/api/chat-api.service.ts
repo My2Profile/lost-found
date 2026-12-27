@@ -60,10 +60,10 @@ export class ChatApiService {
     return this.http.post<ApiConversation>(this.baseUrl, { foundItemId });
   }
 
-  list(pageSize = 100): Observable<ApiConversationList> {
-    return this.http.get<ApiConversationList>(this.baseUrl, {
-      params: new HttpParams().set('pageSize', pageSize),
-    });
+  list(page = 1, pageSize = 100): Observable<ApiConversationList> {
+    let params = new HttpParams().set('pageSize', pageSize);
+    if (page > 1) params = params.set('page', page);
+    return this.http.get<ApiConversationList>(this.baseUrl, { params });
   }
 
   /** Remove the chat from my list. The other person keeps it until they delete it too. */

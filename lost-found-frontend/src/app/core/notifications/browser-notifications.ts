@@ -12,6 +12,8 @@ export interface SystemNotification {
 }
 
 const WORKER_URL = '/notifications-sw.js';
+/** How long a first-time registration may take before falling back to a page notification. */
+const ACTIVATE_MS = 4_000;
 
 /**
  * System notifications while the site is open in some tab (there is no push server).
@@ -54,8 +56,8 @@ export class BrowserNotifications {
 
     const options: NotificationOptions = { body, tag, icon: '/favicon.svg', data: { link } };
     try {
-      const registration = await this.register();
-      if (registration?.active) {
+      const registration = await this.activeRegistration();
+      if (registration) {
         await registration.showNotification(title, options);
         return true;
       }
@@ -74,11 +76,22 @@ export class BrowserNotifications {
     }
   }
 
+  /** Right after the first registration the worker is still installing: wait for it. */
+  private async activeRegistration(): Promise<ServiceWorkerRegistration | null> {
+    const registration = await this.register();
+    if (!registration || registration.active) return registration;
+    return Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), ACTIVATE_MS)),
+    ]);
+  }
+
   private register(): Promise<ServiceWorkerRegistration | null> {
-    this.worker ??=
-      typeof navigator !== 'undefined' && navigator.serviceWorker
-        ? navigator.serviceWorker.register(WORKER_URL).catch(() => null)
-        : Promise.resolve(null);
+    if (typeof navigator === 'undefined' || !navigator.serviceWorker) return Promise.resolve(null);
+    this.worker ??= navigator.serviceWorker.register(WORKER_URL).catch(() => {
+      this.worker = null; // try again next time
+      return null;
+    });
     return this.worker;
   }
 }

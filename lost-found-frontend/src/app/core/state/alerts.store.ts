@@ -14,6 +14,9 @@ const POLL_MS = 30_000;
 /** First load failed: try again after 2 s, 4 s, 6 s, 8 s, then leave it to the 30 s poll. */
 const RETRY_MS = 2_000;
 const MAX_LOAD_RETRIES = 4;
+/** localStorage: notification ids this browser has already popped up, per user. */
+const ANNOUNCED_KEY = 'lf.announced.';
+const MAX_ANNOUNCED = 300;
 
 /**
  * Saved searches and notifications of the signed-in user.
@@ -44,7 +47,7 @@ export class AlertsStore {
     return [...this.newest(), ...this.older().filter((n) => !ids.has(n.id))];
   });
 
-  /** Notification ids already seen in this tab, so each one pops up once. */
+  /** Notification ids already announced, so each one pops up once. */
   private known: Set<string> | null = null;
   private loadedFor: string | null = null;
   private loading: Promise<void> | null = null;
@@ -312,14 +315,18 @@ export class AlertsStore {
     this.searchList.update((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
 
-  /** Message in the page and browser pop-up for notifications that arrived since the last load (not on the first one). */
+  /**
+   * Message in the page and browser pop-up for new notifications. On the first load these are the
+   * unread ones that arrived while the site was closed and were never announced in this browser.
+   */
   private popUpNew(notifications: AppNotification[]): void {
-    if (this.known === null) {
-      this.known = new Set(notifications.map((n) => n.id));
-      return;
-    }
+    const me = this.me();
+    if (!me) return;
+    this.known ??= readAnnounced(me);
     const fresh = notifications.filter((n) => !this.known!.has(n.id));
+    if (fresh.length === 0) return;
     fresh.forEach((n) => this.known!.add(n.id));
+    rememberAnnounced(me, fresh);
     const unseen = fresh.filter((n) => !n.read && !n.unavailable);
     if (unseen.length === 0) return;
     // In the page too: the system pop-up can be off, or hidden by "Do not disturb".
@@ -362,6 +369,26 @@ export class AlertsStore {
     this.reloadWanted = false;
     this.cancelRetry();
     this.error.set(null);
+  }
+}
+
+function readAnnounced(userId: string): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(ANNOUNCED_KEY + userId) ?? '[]');
+    return new Set(Array.isArray(ids) ? (ids as string[]) : []);
+  } catch {
+    return new Set(); // storage blocked: they are announced again after a reload
+  }
+}
+
+/** Adds to what is stored, so tabs don't overwrite each other's ids. */
+function rememberAnnounced(userId: string, notifications: AppNotification[]): void {
+  const ids = readAnnounced(userId);
+  notifications.forEach((n) => ids.add(n.id));
+  try {
+    localStorage.setItem(ANNOUNCED_KEY + userId, JSON.stringify([...ids].slice(-MAX_ANNOUNCED)));
+  } catch {
+    /* storage full or blocked */
   }
 }
 

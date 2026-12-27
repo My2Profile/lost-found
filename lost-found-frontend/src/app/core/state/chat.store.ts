@@ -11,6 +11,7 @@ const LIST_POLL_MS = 15_000;
 /** Reconnect back-off: 1 s, 2 s, 4 s ... up to 30 s. */
 const MAX_BACKOFF_MS = 30_000;
 const HISTORY_PAGE = 50;
+const MAX_LIST_PAGES = 10;
 /** After a reconnect, page back at most this many pages to find missed messages. */
 const MAX_CATCH_UP_PAGES = 5;
 const SEND_ATTEMPTS = 3;
@@ -26,6 +27,9 @@ export interface Conversation {
   otherName: string;
   /** Oldest first. */
   messages: ChatMessage[];
+  /** Cursor for the messages before the loaded ones; null when there are none. */
+  olderCursor?: string | null;
+  loadingOlder?: boolean;
   /** Why the server refused new messages (ITEM_RETURNED, ...). */
   closed?: string;
   unread: number;
@@ -166,6 +170,21 @@ export class ChatStore {
       clientId,
       pending: true,
     };
+    await this.deliver(threadId, draft);
+  }
+
+  /** "Try again" on a failed message. Same clientMessageId, so it can't arrive twice. */
+  async retry(threadId: string, clientId: string): Promise<void> {
+    const failed = this.convs()[threadId]?.messages.find(
+      (m) => m.clientId === clientId && m.failed,
+    );
+    if (!failed) return;
+    await this.deliver(threadId, { ...failed, failed: false, pending: true });
+  }
+
+  private async deliver(threadId: string, draft: ChatMessage): Promise<void> {
+    const clientId = draft.clientId!;
+    const body = draft.text;
     this.patchMessages(threadId, [draft]);
 
     for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
@@ -218,6 +237,21 @@ export class ChatStore {
     }
   }
 
+  /** "Load earlier messages": the page before the oldest one loaded. */
+  async loadOlder(id: string): Promise<void> {
+    const conv = this.convs()[id];
+    if (!conv?.olderCursor || conv.loadingOlder) return;
+    this.patchConversation(id, { loadingOlder: true });
+    try {
+      const res = await firstValueFrom(this.api.history(id, HISTORY_PAGE, conv.olderCursor));
+      this.patchMessages(id, res.items.map(fromApi));
+      this.patchConversation(id, { olderCursor: res.nextBefore, loadingOlder: false });
+      if (this.active.has(id) && document.visibilityState === 'visible') this.markRead(id);
+    } catch {
+      this.patchConversation(id, { loadingOlder: false }); // the button stays for another try
+    }
+  }
+
   /** Tell the API which incoming messages the user has seen. */
   markRead(threadId: string): void {
     const me = this.auth.currentUser()?.id;
@@ -243,7 +277,7 @@ export class ChatStore {
     const me = this.auth.currentUser();
     if (!me) return;
     try {
-      const page = await firstValueFrom(this.api.list());
+      const rows = await this.listAll();
       if (this.auth.currentUser()?.id !== me.id) return;
 
       const prev = this.convs();
@@ -253,7 +287,7 @@ export class ChatStore {
       for (const id of this.active.keys()) if (prev[id]) next[id] = prev[id];
       const stale: string[] = [];
 
-      for (const row of page.items) {
+      for (const row of rows) {
         const old = prev[row.id];
         const live = this.sockets.get(row.id)?.readyState === WebSocket.OPEN;
         next[row.id] = {
@@ -264,6 +298,8 @@ export class ChatStore {
           otherName: row.otherUserName || old?.otherName || 'Student',
           messages: old?.messages ?? [],
           closed: old?.closed,
+          olderCursor: old?.olderCursor,
+          loadingOlder: old?.loadingOlder,
           unread: this.active.has(row.id) ? 0 : row.unreadCount,
           createdAt: row.createdAt,
         };
@@ -289,6 +325,18 @@ export class ChatStore {
 
   // ---- internals ----
 
+  /** Every page of the conversation list (the API returns at most 100 at a time). */
+  private async listAll() {
+    const first = await firstValueFrom(this.api.list());
+    const rows = [...first.items];
+    for (let page = 2; rows.length < first.totalCount && page <= MAX_LIST_PAGES; page++) {
+      const next = await firstValueFrom(this.api.list(page));
+      if (next.items.length === 0) break;
+      rows.push(...next.items);
+    }
+    return rows;
+  }
+
   /** Newest page, then older pages until we reach messages we already have. */
   private async loadHistory(id: string): Promise<void> {
     try {
@@ -296,14 +344,22 @@ export class ChatStore {
         (this.convs()[id]?.messages ?? []).map((m) => m.id).filter((x): x is string => !!x),
       );
       let before: string | undefined;
+      // Older than what this load reached; undefined when it joined up with known messages.
+      let gap: string | null | undefined;
       for (let page = 0; page < MAX_CATCH_UP_PAGES; page++) {
         const res = await firstValueFrom(this.api.history(id, HISTORY_PAGE, before));
         const batch = res.items.map(fromApi);
         this.patchMessages(id, batch);
         const reachedKnown = known.size === 0 || batch.some((m) => m.id && known.has(m.id));
+        gap = reachedKnown ? undefined : res.nextBefore;
+        if (this.convs()[id]?.olderCursor === undefined) {
+          this.patchConversation(id, { olderCursor: res.nextBefore });
+        }
         if (!res.nextBefore || reachedKnown) break;
         before = res.nextBefore;
       }
+      // Still not joined up (first load, or more than 5 pages missed): page on from here.
+      if (gap !== undefined) this.patchConversation(id, { olderCursor: gap });
       if (this.active.has(id) && document.visibilityState === 'visible') this.markRead(id);
     } catch {
       /* the list poll or the next reconnect retries */
@@ -391,7 +447,11 @@ export class ChatStore {
   }
 
   private setUnread(id: string, unread: number): void {
-    this.convs.update((all) => (all[id] ? { ...all, [id]: { ...all[id], unread } } : all));
+    this.patchConversation(id, { unread });
+  }
+
+  private patchConversation(id: string, patch: Partial<Conversation>): void {
+    this.convs.update((all) => (all[id] ? { ...all, [id]: { ...all[id], ...patch } } : all));
   }
 
   private rememberPerson(id: string, name: string): void {

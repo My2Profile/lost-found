@@ -166,4 +166,81 @@ describe('ChatStore', () => {
     await again;
     expect(chat.threads()).toHaveLength(0);
   });
+
+  const posted = () =>
+    nextRequest((r) => r.url === `/api/conversations/${CONV}/messages` && r.method === 'POST');
+
+  it('retries a failed message with the same clientMessageId', async () => {
+    const sending = chat.send(CONV, 'hello');
+    const first = await posted();
+    const clientId = first.request.body.clientMessageId;
+    first.flush({ title: 'Bad request' }, { status: 400, statusText: 'Bad Request' });
+    await sending;
+
+    const retrying = chat.retry(CONV, clientId);
+    const second = await posted();
+    expect(second.request.body).toEqual({ clientMessageId: clientId, text: 'hello' });
+    second.flush(apiMessage(3, ARUZHAN.userId, { text: 'hello', clientMessageId: clientId }));
+    await retrying;
+
+    const messages = chat.byId(CONV)!.messages;
+    expect(messages).toHaveLength(3);
+    expect(messages.at(-1)?.failed).toBeFalsy();
+  });
+
+  it('offers no earlier messages when the history is complete', () => {
+    expect(chat.byId(CONV)?.olderCursor).toBeNull();
+  });
+});
+
+describe('ChatStore with a long history', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([apiErrorInterceptor, authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+  });
+
+  it('loads every page of chats and pages back through earlier messages', async () => {
+    const chat = TestBed.inject(ChatStore);
+    const item = apiItem({ userFoundId: DANIYAR.userId });
+    await signInAs(ARUZHAN);
+    await flushLists([item]);
+
+    const row = (id: string) => ({
+      id,
+      foundItemId: item.id,
+      otherUserId: DANIYAR.userId,
+      createdAt: '2026-11-17T10:00:00.000Z',
+      otherUserName: DANIYAR.name,
+      unreadCount: 0,
+    });
+    const list = () => nextRequest((r) => r.url === '/api/conversations' && r.method === 'GET');
+    (await list()).flush({ items: [row(CONV)], totalCount: 2, page: 1, pageSize: 100 });
+    const second = await list();
+    expect(second.request.params.get('page')).toBe('2');
+    second.flush({ items: [row('other')], totalCount: 2, page: 2, pageSize: 100 });
+
+    const history = (id: string) =>
+      nextRequest((r) => r.url === `/api/conversations/${id}/messages`);
+    (await history(CONV)).flush({ items: [apiMessage(9, DANIYAR.userId)], nextBefore: 'm9' });
+    (await history('other')).flush({ items: [], nextBefore: null });
+    await settle();
+    expect(chat.threads()).toHaveLength(2);
+    expect(chat.byId(CONV)?.olderCursor).toBe('m9');
+
+    const loading = chat.loadOlder(CONV);
+    const older = await history(CONV);
+    expect(older.request.params.get('before')).toBe('m9');
+    older.flush({ items: [apiMessage(8, ARUZHAN.userId)], nextBefore: null });
+    await loading;
+
+    expect(chat.byId(CONV)?.messages.map((m) => m.text)).toEqual(['message 8', 'message 9']);
+    expect(chat.byId(CONV)?.olderCursor).toBeNull();
+  });
 });

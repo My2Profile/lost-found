@@ -139,7 +139,11 @@
               : 'Is it yours? Tell the finder something only the owner would know.'
           "
           [actionLabel]="isFinder() && isOpen() ? 'Mark as returned' : null"
+          [hasOlder]="!!thread()?.olderCursor"
+          [loadingOlder]="!!thread()?.loadingOlder"
           (send)="send($event)"
+          (loadOlder)="loadOlder()"
+          (retry)="retry($event)"
           (action)="markReturned()"
         />
       }

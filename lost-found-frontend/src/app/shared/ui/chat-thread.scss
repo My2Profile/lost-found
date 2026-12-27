@@ -63,6 +63,28 @@
   }
 }
 
+.older,
+.retry {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.older {
+  align-self: center;
+  padding: 4px 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.retry {
+  padding: 2px 0 2px 4px;
+  font-weight: 700;
+}
+
 .system {
   display: flex;
   align-items: center;
