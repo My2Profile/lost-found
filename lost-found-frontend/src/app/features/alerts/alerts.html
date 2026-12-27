@@ -46,6 +46,9 @@
       <div class="tr" role="row">
         <span role="cell" class="name">
           <button type="button" (click)="openSearch(s)">{{ s.name }}</button>
+          @if (s.newMatches) {
+            <span class="count-badge" aria-label="new matches">{{ s.newMatches }}</span>
+          }
         </span>
         <span role="cell" class="tags">
           @for (t of tags(s); track t) {
@@ -117,7 +120,12 @@
   <app-segmented class="boxed m-tabs" [options]="tabs()" [(value)]="tab" />
 
   <header class="notifs-head">
-    <h2>Notifications</h2>
+    <h2>
+      Notifications
+      @if (store.unreadCount()) {
+        <span class="count-badge" aria-label="unread">{{ store.unreadCount() }}</span>
+      }
+    </h2>
     @if (store.unreadCount()) {
       <button type="button" class="link" (click)="store.markAllRead()">Mark all read</button>
     }

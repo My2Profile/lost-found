@@ -229,3 +229,9 @@
     border-radius: 7px 7px 0 0;
   }
 }
+
+// The count sits on the corner of the word, like a badge on an icon.
+.nav .count-badge {
+  margin-left: -3px;
+  transform: translateY(-7px);
+}
