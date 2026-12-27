@@ -237,6 +237,11 @@ export class AlertsStore {
     this.unread.update((count) => Math.max(0, count - 1));
     // Only server notifications have a GUID id.
     if (isGuid(notification.id)) this.send(this.api.markRead(notification.id));
+    // The last one of its search has been read: its "N new" is seen too.
+    const { searchId } = notification;
+    if (searchId && !this.notificationList().some((n) => n.searchId === searchId && !n.read)) {
+      this.clearMatches(searchId);
+    }
   }
 
   markAllRead(): void {
@@ -244,6 +249,7 @@ export class AlertsStore {
     this.patchNotifications((n) => ({ ...n, read: true }));
     this.unread.set(0);
     this.send(this.api.markAllRead());
+    this.searches().forEach((s) => this.clearMatches(s.id));
   }
 
   /** Post form: how many other people's saved searches this draft would notify. */
