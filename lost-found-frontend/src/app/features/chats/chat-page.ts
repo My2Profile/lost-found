@@ -49,7 +49,11 @@ import { ChatThread } from '../../shared/ui/chat-thread';
           [placeholder]="'Write to ' + (other()?.name ?? 'them') + '…'"
           emptyText="Say hi, and describe something only the owner would know."
           [actionLabel]="canMarkReturned() ? 'Mark as returned' : null"
+          [hasOlder]="!!thread.olderCursor"
+          [loadingOlder]="!!thread.loadingOlder"
           (send)="chat.send(thread.id, $event)"
+          (loadOlder)="chat.loadOlder(thread.id)"
+          (retry)="chat.retry(thread.id, $event)"
           (action)="markReturned()"
         />
       }

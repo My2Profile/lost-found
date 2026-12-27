@@ -9,6 +9,12 @@
     counted under Matches.
   </p>
 
+  @if (!popUpsOff()) {
+    <p class="hint">
+      Keep Lost & Found open in a tab to get pop-ups. If it was closed, they show when you open it.
+    </p>
+  }
+
   @switch (popUpsOff()) {
     @case ('default') {
       <p class="hint" role="status">
@@ -76,14 +82,22 @@
             <span class="mono strong"
               >{{ s.newMatches }} NEW MATCH{{ s.newMatches === 1 ? '' : 'ES' }}</span
             >
-          } @else if (existing.counts().get(s.id)?.others) {
-            <button type="button" class="link" (click)="openSearch(s)">
-              {{ existing.counts().get(s.id)!.others }} already posted
-            </button>
-          } @else if (existing.counts().get(s.id)?.own) {
-            <span class="muted">Only your own posts</span>
+          } @else if (existing.counts().get(s.id); as count) {
+            @if (count.others) {
+              <button type="button" class="link" (click)="openSearch(s)">
+                {{ count.others }}{{ count.more ? '+' : '' }} already posted
+              </button>
+            } @else if (count.own) {
+              <span class="muted">Only your own posts</span>
+            } @else {
+              <span class="muted">None yet</span>
+            }
+          } @else if (isRetired(s)) {
+            <span class="muted">—</span>
+          } @else if (existing.failed().has(s.id)) {
+            <span class="muted">Couldn't check</span>
           } @else {
-            <span class="muted">None yet</span>
+            <span class="muted">Checking…</span>
           }
         </span>
         <span role="cell" class="on">

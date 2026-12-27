@@ -42,4 +42,26 @@ describe('BrowserNotifications', () => {
     vi.stubGlobal('Notification', undefined);
     expect(TestBed.inject(BrowserNotifications).state()).toBe('unsupported');
   });
+
+  it('waits for a new service worker, and tries again after a failed registration', async () => {
+    fakeNotification('granted');
+    const shown: string[] = [];
+    const active = {
+      active: {},
+      showNotification: async (title: string) => void shown.push(title),
+    };
+    const register = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ active: null });
+    vi.stubGlobal('navigator', {
+      serviceWorker: { register, ready: Promise.resolve(active) },
+    });
+
+    const service = TestBed.inject(BrowserNotifications); // registers at once: that one fails
+    await new Promise((r) => setTimeout(r));
+    expect(await service.show(NOTE)).toBe(true);
+    expect(register).toHaveBeenCalledTimes(2);
+    expect(shown).toEqual(['New match']);
+  });
 });

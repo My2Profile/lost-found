@@ -97,4 +97,24 @@ describe('ExistingMatches', () => {
     http.expectNone((r) => r.url === '/api/items');
     expect(existing.counts().size).toBe(0);
   });
+
+  const items = () => nextRequest((r) => r.method === 'GET' && r.url === '/api/items');
+
+  it('reads further pages when more than one page of posts matches', async () => {
+    const done = existing.refresh([search]);
+    (await items()).flush({ items: [post(1, 'a')], totalCount: 2, page: 1, pageSize: 100 });
+    const second = await items();
+    expect(second.request.params.get('page')).toBe('2');
+    second.flush({ items: [post(2, 'b')], totalCount: 2, page: 2, pageSize: 100 });
+    await done;
+    expect(existing.counts().get('s1')).toEqual({ others: 2, own: 0 });
+  });
+
+  it('says when it could not count, instead of showing none', async () => {
+    const done = existing.refresh([search]);
+    (await items()).flush({ title: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await done;
+    expect(existing.failed().has('s1')).toBe(true);
+    expect(existing.counts().has('s1')).toBe(false);
+  });
 });

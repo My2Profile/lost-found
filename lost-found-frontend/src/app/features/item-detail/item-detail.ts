@@ -212,6 +212,16 @@ export class ItemDetail {
     }
   }
 
+  protected loadOlder(): void {
+    const thread = this.thread();
+    if (thread) void this.chat.loadOlder(thread.id);
+  }
+
+  protected retry(clientId: string): void {
+    const thread = this.thread();
+    if (thread) void this.chat.retry(thread.id, clientId);
+  }
+
   /** Mobile CTA: "This is mine · Message finder". */
   protected async messageFinder(): Promise<void> {
     const item = this.item();

@@ -203,6 +203,7 @@
 .m-header,
 .m-search,
 .chips,
+.m-toolbar,
 .m-notify {
   @include desktop {
     display: none !important;
@@ -310,6 +311,14 @@
       color: var(--status-returned);
     }
   }
+}
+
+.m-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 // Loading state: card-shaped placeholders while the first page arrives.

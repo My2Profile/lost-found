@@ -325,4 +325,17 @@ describe('AlertsStore', () => {
     await more;
     expect(alerts.hasMore()).toBe(false);
   });
+
+  it('pops up what arrived while the site was closed, once per browser', async () => {
+    const toasts = TestBed.inject(ToastService);
+    await flushAlerts(); // first load with an unread notification nobody announced yet
+    expect(toasts.toasts()).toHaveLength(1);
+    expect(localStorage.getItem(`lf.announced.${DANIYAR.userId}`)).toContain(NOTIFICATION_ID);
+  });
+
+  it('does not repeat a notification announced before the page was reloaded', async () => {
+    localStorage.setItem(`lf.announced.${DANIYAR.userId}`, JSON.stringify([NOTIFICATION_ID]));
+    await flushAlerts();
+    expect(TestBed.inject(ToastService).toasts()).toHaveLength(0);
+  });
 });
